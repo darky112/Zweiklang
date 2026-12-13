@@ -72,10 +72,12 @@ type app struct {
 	gate             loginGate
 	mu               sync.Mutex
 	active           map[int64]*activeStream
+	invites sync.Map
+	joining chan struct{}
 }
 
 func newApp(c config, db *sql.DB) *app {
-	return &app{config: c, db: db, stt: demo{}, mt: demo{}, active: make(map[int64]*activeStream), keyPath: vaultPath(),
+	return &app{config: c, db: db, stt: demo{}, mt: demo{}, active: make(map[int64]*activeStream), joining:make(chan struct{},64), keyPath: vaultPath(),
 		keys: providerKeys{deepSource: serverSource, googleSource: serverSource}}
 }
 
@@ -140,6 +142,8 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /login", a.login)
 	mux.HandleFunc("POST /logout", a.logout)
 	mux.HandleFunc("GET /stream", a.stream)
+	mux.HandleFunc("GET /join",func(w http.ResponseWriter,r *http.Request){a.render(w,-1,"")})
+	mux.HandleFunc("GET /guest",a.guest)
 	mux.HandleFunc("GET /admin", a.adminPage)
 	mux.HandleFunc("POST /admin", a.adminPost)
 	static := http.FileServerFS(assets)
@@ -157,7 +161,7 @@ func (a *app) routes() http.Handler {
 		if u.Scheme == "http" {
 			scheme = "ws://"
 		}
-		h.Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' "+scheme+u.Host+"; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; connect-src 'self' "+scheme+u.Host+"; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		// Keep cookies, forms and WebSockets on one origin even when the
 		// demo is opened via the numeric loopback address.
 		if a.origin == localOrigin && r.Host == listenAddr &&
@@ -177,12 +181,13 @@ func (a *app) render(w http.ResponseWriter, uid int64, msg string) {
 	a.mu.Lock()
 	mode, paused, reversed, minutes := a.mode, a.paused, a.reversed, int(a.duration/time.Minute)
 	a.mu.Unlock()
-	admin := uid != 0 && a.isAdmin(uid)
+	admin := uid > 0 && a.isAdmin(uid)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = page.Execute(w, struct {
 		Signed, Demo, Table, Admin, Paused, Reversed bool
 		Message                                      string
 		Pairs                                        []pair
 		Minutes                                      int
-	}{uid != 0, mode == "demo", mode == "table", admin, paused, reversed, msg, pairs, minutes})
+		Guest bool
+	}{uid != 0, mode == "demo", mode == "table", admin, paused, reversed, msg, pairs, minutes, uid<0})
 }

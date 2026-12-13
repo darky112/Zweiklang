@@ -143,7 +143,8 @@ def serve():
     SOCKET.unlink(missing_ok=True)
     with socket.socket(socket.AF_UNIX) as server:
         server.bind(str(SOCKET))
-        SOCKET.chmod(0o600)
+        # Only the worker and the Go app's group can connect.
+        SOCKET.chmod(0o660)
         server.listen(1)
         while True:
             conn, _ = server.accept()
@@ -185,7 +186,16 @@ if __name__ == "__main__":
     action = parser.parse_args().action
     if action == "prepare":
         from getpass import getpass
-        Models(getpass("Hugging Face Lesetoken: "))
+        import sys
+        import warnings
+        from getpass import GetPassWarning
+        if not sys.stdin.isatty():
+            raise SystemExit("Bitte prepare in einer interaktiven SSH-Sitzung ausführen.")
+        warnings.simplefilter("error", GetPassWarning)
+        token = getpass("Hugging Face Lesetoken: ").strip()
+        if not token:
+            raise SystemExit("Kein Lesetoken eingegeben.")
+        Models(token)
         print("Modelle geladen.")
     elif action == "benchmark":
         benchmark()

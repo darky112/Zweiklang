@@ -65,7 +65,7 @@ func readClient(ctx context.Context, conn *websocket.Conn, size int, audio chan<
 				return
 			case "ping":
 				continue
-			case "choose":
+			case "choose","host","lock","unlock","allow","remove":
 				select {
 				case commands <- cmd:
 				default:
@@ -116,6 +116,8 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 
 	a.mu.Lock()
 	mode, stt, mt, limit := a.mode, a.stt, a.mt, a.daily
+	shared:=r.URL.Query().Get("shared")=="1"
+	if shared && mode=="table"{a.mu.Unlock();fail("Gemeinsame Tische benötigen den Einzelmodus.");return}
 	if a.paused || (r.URL.Query().Get("mode") != mode && !(mode == "demo" && !r.URL.Query().Has("mode"))) {
 		a.mu.Unlock()
 		fail("Betriebsmodus geändert oder Start gesperrt. Bitte Seite neu laden.")
@@ -159,7 +161,29 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	// End all pipelines on a read failure, even while a provider is connecting.
 	audio := make(chan []byte, 50)
 	commands := make(chan control, 8)
-	go func() { defer cancel(); readClient(ctx, conn, 2*spec.rate/50, audio, commands) }()
+	input:=audio
+	var room *sharedRoom
+	var updates <-chan struct{}
+	var rotate <-chan time.Time
+	writeRoom:=func(v any)bool{conn.SetWriteDeadline(time.Now().Add(2*time.Second));return conn.WriteJSON(v)==nil}
+	if shared {
+		input=make(chan []byte,50)
+		host:=&seat{id:1,name:"Gastgeber",approved:true,microphone:microphone{frames:input}}
+		room=&sharedRoom{ctx:ctx,cancel:cancel,app:a,mode:mode,seats:[]*seat{host},next:1,updates:make(chan struct{},1)}
+		defer room.close()
+		updates=room.updates
+		ticker:=time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		rotate=ticker.C
+		room.mu.Lock()
+		invite:=room.rotate()
+		room.mu.Unlock()
+		if !writeRoom(invite) || !writeRoom(room.state()){return}
+		go room.mix(audio)
+	}
+	size:=2*spec.rate/50
+	go func() { defer cancel(); readClient(ctx, conn, size, input, commands) }()
+	if shared {spec.rate=16000}
 	events := make(chan event, 16)
 	ended := make(chan error, 1)
 	go func() { ended <- stt.Run(ctx, spec, audio, events) }()
@@ -186,6 +210,13 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-ctx.Done():
 			continue
+		case <-updates:
+			if !writeRoom(room.state()){return}
+		case <-rotate:
+			room.mu.Lock()
+			invite:=room.rotate()
+			room.mu.Unlock()
+			if !writeRoom(invite){return}
 		case <-heartbeat.C:
 			if a.valid(token) != uid {
 				fail("Sitzung beendet. Bitte neu anmelden.")
@@ -211,8 +242,10 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 				m, err = c.accept(e)
 			}
 		case cmd := <-commands:
-			if spec.other(cmd.Lang) != "" {
+			if cmd.Type=="choose" && spec.other(cmd.Lang) != "" {
 				m, err = c.choose(cmd.ID, cmd.Lang)
+			} else if room!=nil {
+				if inv:=room.manage(cmd);inv!=nil && !writeRoom(*inv){return}
 			}
 		case res := <-done:
 			m = c.complete(res)
@@ -224,5 +257,6 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		if !send(m) {
 			return
 		}
+		if room!=nil && (m.Type=="partial" || m.Type=="segment") {room.publish(m)}
 	}
 }

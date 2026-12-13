@@ -12,53 +12,47 @@
 
 **Grenzen:** Vier verschiedene Personen innerhalb eines Fünf-Sekunden-Fensters können das Modell überfordern, selbst wenn gerade nur zwei gleichzeitig reden. Hall, sehr leise Beiträge, kurze Zwischenrufe und ähnliche Stimmen können zu Verwechslungen, fehlenden oder doppelten Wörtern führen. Die Zuordnungsschwellen sind experimentell. Eine einzelne gemischte Aufnahme garantiert keine vollständige Rekonstruktion.
 
-## Ubuntu-Testaufbau
+## Installation auf Ubuntu 24.04 x86_64 mit Python 3.12
 
-Vorausgesetzt sind der Benutzer `translater`, der aktuelle Go-Build, Caddy und die beiden API-Zugänge aus der [Hauptanleitung](../README.md). Nur der Tischmodus braucht Python. Die folgenden Schritte sind eine Anleitung für einen Testserver, noch nicht auf Ubuntu ausgeführt.
+Das Go-Programm und die in der [Hauptanleitung](../README.md) beschriebenen API-Zugänge müssen bereits funktionieren. Für den ersten Versuch bleibt der Einzelmodus aktiv. Die automatische Aktualisierung des Go-Programms installiert diesen separaten Dienst nicht.
 
-1. Mit eigenem Hugging-Face-Konto die [Modellbedingungen](https://huggingface.co/pyannote/separation-ami-1.0) prüfen und akzeptieren und einen [Lesetoken](https://huggingface.co/settings/tokens) mit Zugriff auf das Modell vorbereiten. Der Token wird nur beim Herunterladen benötigt.
-2. Die CPU-Variante zuerst messen. Auf einem schwachen VPS kann die Berechnung deutlich zu lange dauern. Das Beispiel setzt Ubuntu mit Python 3.11 oder 3.12 voraus.
+1. Im eigenen Hugging-Face-Konto die [Modellbedingungen](https://huggingface.co/pyannote/separation-ami-1.0) prüfen und bei Zustimmung den Modellzugang freischalten. Einen [Lesetoken](https://huggingface.co/settings/tokens) für den Download vorbereiten. Schreibrechte sind unnötig. Wer einen eingeschränkten Token anlegt, muss das Lesen des freigeschalteten Modells erlauben. Die Kennung niemals in einen Shell-Befehl, ins Repo oder in den Chat schreiben.
+2. Im Projektordner unter Windows mit PowerShell die fünf Installationsdateien übertragen. Im Beispiel SERVER_IP ersetzen. SHA256 mit dem Wert nach der Übertragung vergleichen.
 
-```sh
-sudo apt install python3-venv libsndfile1 ffmpeg
-sudo install -d -m 0755 /opt/translater-separator
-sudo install -m 0644 separator/worker.py separator/requirements.txt /opt/translater-separator/
-sudo install -d -m 0700 -o translater -g translater /var/lib/translater-models
-sudo python3 -m venv /opt/translater-separator/venv
-sudo /opt/translater-separator/venv/bin/python -m pip install --upgrade pip
-sudo /opt/translater-separator/venv/bin/python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchaudio==2.5.1
-sudo /opt/translater-separator/venv/bin/python -m pip install -r /opt/translater-separator/requirements.txt
-sudo /opt/translater-separator/venv/bin/python -m pip check
+```powershell
+tar.exe -czf zweiklang-stimmen.tar.gz -C separator setup.sh worker.py test_worker.py requirements.txt translater-separator.service
+Get-FileHash .\zweiklang-stimmen.tar.gz
+scp .\zweiklang-stimmen.tar.gz root@SERVER_IP:/root/
 ```
 
-3. Modelle im Konto des Dienstes vorbereiten. Den Lesetoken ausschließlich bei der verdeckten Eingabe von `prepare` eingeben. Den folgenden Test im selben Terminal ausführen.
+3. Per SSH als root auf dem VPS arbeiten. Bei abweichender Prüfsumme abbrechen. Die Installation benötigt einige GB Speicher und Netzwerkzugang. Das Skript legt das Dienstkonto `translater-separator` an. Abhängigkeiten und Modelle werden mit diesem Konto installiert. Der Python-Dienst verwendet das Verzeichnis `/var/lib/translater-models` und hat im laufenden Betrieb keinen externen Netzwerkzugriff. Die Modelle können ausführbare Bestandteile enthalten. Nur die vorgesehenen, vertrauenswürdigen Quellen verwenden.
 
-```sh
-run_separator() {
-  sudo -u translater env HOME=/var/lib/translater-models \
-    HF_HOME=/var/lib/translater-models/hf PYANNOTE_CACHE=/var/lib/translater-models/pyannote \
-    ECAPA_DIR=/var/lib/translater-models/ecapa HF_HUB_DISABLE_TELEMETRY=1 \
-    HF_HUB_OFFLINE="$1" DEVICE=cpu OMP_NUM_THREADS=2 \
-    /opt/translater-separator/venv/bin/python -B /opt/translater-separator/worker.py "$2"
-}
-run_separator 0 prepare
-run_separator 1 benchmark
+```bash
+cd /root
+sha256sum zweiklang-stimmen.tar.gz
+mkdir -p -m 700 /root/zweiklang-stimmen
+tar -xzf zweiklang-stimmen.tar.gz -C /root/zweiklang-stimmen
+cd /root/zweiklang-stimmen
+bash setup.sh install
 ```
 
-Der Test verwendet Rauschen und berechnet pro Durchlauf die Trennung und drei Stimmmerkmale. p90 sollte deutlich unter 800 ms liegen. Der Wert bewertet ausschließlich die lokale Rechenzeit. Bei zu langsamer CPU eine leistungsfähigere Maschine oder eine lokal verfügbare GPU mit passendem PyTorch und `DEVICE=cuda` im Test und im Dienst prüfen. Eine GPU ist im Beispiel nicht vorausgesetzt.
+4. Nach erfolgreicher Paketprüfung den Modellabruf starten. Den Lesetoken ausschließlich bei der verdeckten Eingabe eingeben. Nach dem Download muss der Test ohne Token und ohne Modellzugriff im Internet laufen. Den ausschließlich für diesen Versuch erstellten Token kann man nach erfolgreichem Test auf Hugging Face widerrufen.
 
-4. Dienst installieren und erst nach erfolgreichem Modellstart die App umschalten. Der systemd-Dienst hat keinen externen Netzwerkzugriff. Er lädt die im vorigen Schritt bereitgestellten Modelle aus dem lokalen Cache.
-
-```sh
-sudo install -m 0644 separator/translater-separator.service /etc/systemd/system/
-sudo systemd-analyze verify /etc/systemd/system/translater-separator.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now translater-separator
-sudo systemctl status translater-separator
-sudo test -S /run/translater-separator/audio.sock && echo bereit
+```bash
+cd /root/zweiklang-stimmen
+bash setup.sh prepare
 ```
 
-Nach der Ausgabe `bereit` unter **Admin → API-Zugänge** beide Dienste einrichten und unter **Betrieb** den Tischmodus speichern. Alternativ bei einer Erstinstallation ohne gespeicherte Einstellungen mit `sudoedit /etc/translater/translater.env` den Wert `MODE=table` setzen und `sudo systemctl restart translater` ausführen. In Safari neu laden. Vor Start muss „Tischmodus · experimentell“ sichtbar sein. Fehlt der Socket, den Modellstart mit `sudo journalctl -u translater-separator -n 30` prüfen. Keine Gesprächsinhalte oder Schlüssel in Diagnoseberichte kopieren.
+5. Nach „Modelle geladen.“ mit `bash setup.sh start` zuerst den Offline-Test und bei Erfolg den Dienst starten. Wer nur den Test möchte, verwendet `bash setup.sh benchmark` vor dem Dienststart. Der Test berechnet pro Durchlauf die Trennung von Rauschen und drei Stimmmerkmale. Nach dem Aufwärmen werden zehn Durchläufe gemessen. Die neuntschnellste Messung (p90) muss unter 800 ms liegen, sonst bricht der Start ab. Werte knapp unter der Grenze lassen kaum Reserve. Das ist eine Abschätzung der lokalen Rechenzeit. Bei zu langsamer CPU im Einzelmodus bleiben. Erst nach einem erfolgreichen Vierkanal-Test über den Unix-Socket wird der Autostart aktiviert.
+
+```bash
+cd /root/zweiklang-stimmen
+bash setup.sh start
+```
+
+6. Nach „Bereit“ unter **Admin → Betrieb** den Tischmodus speichern. Unter **API-Zugänge** die EU-Verbindung von Deepgram jetzt mit vier Kanälen testen. Safari neu laden. Vor Start muss „Tischmodus · experimentell“ sichtbar sein. Zunächst zehn Sekunden einzeln und dann zu zweit testen. Bei Problemen zurück in den Einzelmodus wechseln und die Seite neu laden.
+
+Zur Diagnose außerhalb eines Gesprächs `bash /root/zweiklang-stimmen/setup.sh check` für den kurzen Test mit Stille ausführen. Dienststatus mit `systemctl status translater-separator --no-pager` und bei Startfehlern `journalctl -u translater-separator -n 30 --no-pager` prüfen. Keine Gesprächsinhalte oder Schlüssel weitergeben. Bei Speicherknappheit nach der Rückkehr zum Einzelmodus mit `systemctl disable --now translater-separator` den Dienst beenden. Das Skript ist eine Erstinstallation. Bei einer älteren Installation mit abweichenden Dienstkonten zuerst die Eigentümer der Verzeichnisse und die Dienstdatei prüfen.
 
 ## Test am Tisch
 
