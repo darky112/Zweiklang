@@ -44,13 +44,26 @@ func (t tableTranscriber) Run(parent context.Context, s streamSpec, audio <-chan
 		return errSeparator
 	}
 
+	return runBlocks(ctx, s, audio, out, t.next, func(block []byte) ([]byte, error) {
+		conn.SetDeadline(time.Now().Add(1500 * time.Millisecond))
+		if _, err := conn.Write(block); err != nil {
+			return nil, errSeparator
+		}
+		buf := make([]byte, outputSize)
+		_, err := io.ReadFull(conn, buf)
+		return buf, err
+	})
+}
+
+const hop = 40
+const outputSize = hop * 320 * 4 * 2
+
+func runBlocks(ctx context.Context, s streamSpec, audio <-chan []byte, out chan<- event, next Transcriber, exchange func([]byte) ([]byte, error)) error {
 	separated := make(chan []byte, 1)
 	finished := make(chan error, 1)
-	go func() { finished <- t.next.Run(ctx, streamSpec{s.pair, 16000}, separated, out) }()
+	go func() { finished <- next.Run(ctx, streamSpec{s.pair, 16000}, separated, out) }()
 	// 40 browser frames make one 800 ms hop. Each output sample has
 	// four interleaved little-endian PCM16 channels, silent if inactive.
-	const hop = 40
-	const outputSize = hop * 320 * 4 * 2
 	block := make([]byte, 0, hop*2*s.rate/50)
 	for {
 		select {
@@ -66,15 +79,11 @@ func (t tableTranscriber) Run(parent context.Context, s streamSpec, audio <-chan
 			if len(block) < cap(block) {
 				continue
 			}
-			conn.SetDeadline(time.Now().Add(1500 * time.Millisecond))
-			if _, err = conn.Write(block); err != nil {
+			buf, err := exchange(block)
+			if err != nil || len(buf) != outputSize {
 				return errSeparator
 			}
 			block = block[:0]
-			buf := make([]byte, outputSize)
-			if _, err = io.ReadFull(conn, buf); err != nil {
-				return errSeparator
-			}
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}

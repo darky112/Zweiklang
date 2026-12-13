@@ -4,6 +4,8 @@ Eine mobile Webseite für drei bis vier Personen an einem Tisch mit einem oder m
 
 **Für den kleinen VPS** in der Administration unter **Betrieb → Live** wählen. Einzelgerät und gemeinsamer Tisch brauchen jeweils nur einen Audiokanal und keine lokale KI. Für mehrere Telefone auf der Startseite **Gemeinsamer Tisch** aktivieren. Der experimentelle Modus `MODE=table` ist ein separates Projekt zur [lokalen Trennung einer einzelnen Aufnahme](separator/README.md) und benötigt deutlich mehr Rechenleistung.
 
+Für den optionalen [Test der Stimmtrennung auf einer Modal T4](separator/MODAL.md) ab v0.5.1 bleibt Ubuntu der Hauptserver. Nur die Modellrechnung läuft extern. Der Test ist standardmäßig deaktiviert und erfordert eine separate Freischaltung. Vor einem echten Gespräch die zusätzliche Verarbeitung mit allen Beteiligten klären.
+
 ## Gemeinsamer Tisch ab Version 0.5.0
 
 1. Nur der Gastgeber meldet sich an. Einverständnis aller Anwesenden einholen. Die Seiten müssen während der Aufnahme im Vordergrund bleiben. Am iPhone die HTTPS-Adresse verwenden. Lokal können getrennte Browserfenster am selben Computer über localhost testen.

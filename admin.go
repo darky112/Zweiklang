@@ -32,6 +32,7 @@ type dailyView struct {
 }
 
 type adminView struct {
+	GPU bool
 	options
 	Page, CSRF, Name, Origin, ModeLabel, Notice, Problem string
 	DeepSource, GoogleSource, Project                    string
@@ -122,6 +123,7 @@ func (a *app) overview(v *adminView, uid int64, token string) error {
 		return sql.ErrNoRows
 	}
 	v.options = a.options()
+	v.GPU = modalEnabled()
 	v.ModeLabel = map[string]string{"live": "Live", "table": "Lokale Stimmtrennung", "demo": "Demo"}[a.mode]
 	u, _ := url.Parse(a.origin)
 	v.HTTPS = u.Scheme == "https"

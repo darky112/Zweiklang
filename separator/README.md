@@ -1,5 +1,7 @@
 # Tischmodus mit einem iPhone
 
+Für einen VPS ohne ausreichende CPU-Leistung gibt es ab Version 0.5.1 den [optionalen Modal-T4-Test](MODAL.md). Dafür den folgenden lokalen Dienst nicht installieren. Für mehrere Telefone ohne Stimmtrennung reicht der [gemeinsame Tisch](../README.md#gemeinsamer-tisch-ab-version-050).
+
 **Experimenteller Stand.** Zwei oder drei gleichzeitig gesprochene Beiträge sollen getrennt, je Sprache übersetzt und je einer Stimme zugeordnet werden. Es gibt keine Messung mit echtem iPhone-Ton, den trainierten Modellen oder den Cloud-Diensten. Die lokale Demo simuliert nur die Anzeige. Eine Abnahme als zuverlässiger Dolmetscher steht aus.
 
 ## Signalweg

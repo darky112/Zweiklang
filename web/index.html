@@ -85,6 +85,10 @@
     <small id="tableHint">Gäste scannen den QR-Code und zeigen dir ihren Code. Alle freigegebenen Mikrofone senden an den Server. Er wählt automatisch ein Gerät aus. Bitte nacheinander sprechen.</small>
    </div>
    <div id="processing">
+   {{if .GPU}}
+   <label class="check"><input type="checkbox" id="gpu" autocomplete="off">Stimmen trennen · Modal T4</label>
+   <small id="gpuNotice" hidden>Experiment mit zusätzlichen Kosten. Der ausgewählte Ton geht zur Stimmtrennung an Modal im EWR. Temporäre Stimmmerkmale dienen der Zuordnung zu vier Spuren. Deepgram erhält vier Kanäle. Zuordnungen können falsch sein. Nur mit Zustimmung aller starten.</small>
+   {{end}}
    {{if .Demo}}
    <p><b>Demo mit simulierten Stimmen A–C.</b> Keine KI-Verarbeitung. Im Live-Modus verarbeiten Deepgram (Audio) und Google Cloud (Text) die Beiträge in der EU.</p>
    <label class="check"><input type="checkbox" id="micCheck">Mikrofon testen</label>

@@ -32,6 +32,7 @@ function setupDesk() {
   const check = shared && $('soundTest').checked
   $('tableOptions').hidden = !shared
   $('processing').hidden = check
+  if ($('gpu')) $('gpuNotice').hidden = !$('gpu').checked
   $('soloTip').hidden = shared
   if ($('separation')) $('separation').hidden = shared
   $('tableHint').textContent = check
@@ -40,6 +41,7 @@ function setupDesk() {
   $('start').querySelector('span').textContent = check ? 'Mikrofone testen' : shared ? 'Tisch öffnen' : 'Live-Übersetzung starten'
 }
 $('shared').onchange = $('soundTest').onchange = setupDesk
+if ($('gpu')) $('gpu').onchange = setupDesk
 setupDesk()
 const interrupted = 'Verbindung unterbrochen. Bitte neu starten und das Mikrofon bei Bedarf erneut erlauben.'
 const permission = 'Bitte in Safari unter „Website-Einstellungen“ das Mikrofon erlauben und erneut starten.'
@@ -58,7 +60,7 @@ function status(state, detail = '') {
   $('stop').textContent = current?.shared ? 'Tisch beenden' : '■  Stopp'
   $('stop').hidden = !live && state !== 'Pausiert'
   $('notice').hidden = live
-  for (const id of ['left','right','swap','micCheck','shared','soundTest','hostName']) if ($(id)) $(id).disabled = live || state === 'Pausiert'
+  for (const id of ['left','right','swap','micCheck','shared','soundTest','hostName','gpu']) if ($(id)) $(id).disabled = live || state === 'Pausiert'
 }
 function stopMedia(media) { media?.getTracks().forEach(track => track.stop()) }
 async function keepScreenOn(s) {
@@ -78,6 +80,7 @@ function retire(card) {
 }
 function finish(state, detail) {
   const s = current
+  if ($('gpu') && state !== 'Pausiert') $('gpu').checked = false
   clearDesk()
   current = null // Invalidate all pending permission, socket and worklet callbacks first.
   if (s) {
@@ -189,6 +192,7 @@ async function start() {
   const s = {langs:[$('left').value,$('right').value], cards:new Map(), partial:new Map(), cleared:-1}
   s.shared = $('shared').checked
   s.check = s.shared && $('soundTest').checked
+  s.gpu = !s.check && !!$('gpu')?.checked
   s.id = 1
   current = s
   const fail = (msg = interrupted) => { if (current === s) finish('Unterbrochen', msg) }
@@ -204,10 +208,10 @@ async function start() {
       const capture = navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false}).then(media => {
         if (current !== s) return stopMedia(media)
         s.media = media
-        s.startup = setTimeout(() => fail('Audio startet nicht. Bitte Mikrofon erneut freigeben.'), 12000)
+        s.startup = setTimeout(() => fail('Audio startet nicht. Bitte Mikrofon erneut freigeben.'), s.gpu ? 130000 : 12000)
         const track = media.getAudioTracks()[0]
         track.onended = track.onmute = () => fail('Mikrofon unterbrochen. Bitte erneut starten und Zugriff erlauben.')
-        status('Startet')
+        status(s.gpu ? 'Modal T4 startet …' : 'Startet')
       })
       await Promise.all([resume, capture, s.ctx.audioWorklet.addModule('/web/pcm.js')])
       if (current !== s) return
@@ -218,6 +222,7 @@ async function start() {
     const url = new URL('/stream',location.href)
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     url.search = new URLSearchParams({a:s.langs[0], b:s.langs[1], rate,mode:document.body.dataset.mode})
+    if (s.gpu) url.searchParams.set('gpu','1')
     if (s.shared) {
       url.searchParams.set('shared','1')
       if (s.check) url.searchParams.set('check','1')
@@ -270,7 +275,7 @@ async function start() {
             s.source.connect(node).connect(s.ctx.destination)
           } catch { return fail('Audio konnte nicht gestartet werden. Bitte erneut freigeben.') }
         }
-        status(s.check ? 'Mikrofontest' : demo ? 'Demo läuft' : s.shared ? 'Tisch live' : 'Live')
+        status(s.check ? 'Mikrofontest' : demo ? 'Demo läuft' : s.gpu ? 'Live · Modal T4' : s.shared ? 'Tisch live' : 'Live')
       }
       if (['segment','partial','dismiss'].includes(m.Type)) show(s,m)
     }

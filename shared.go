@@ -73,6 +73,7 @@ type sharedRoom struct {
 	updates         chan struct{}
 	mode            string
 	check           bool
+	gpu             bool
 	elapsed, lastID int64
 	seconds         int
 }
@@ -89,6 +90,9 @@ func (r *sharedRoom) rotate() invitation {
 	inv := invitation{Type: "invite"}
 	if !r.locked && r.ctx.Err() == nil {
 		r.token = rand.Text()
+		if r.gpu {
+			r.token = "gpu-" + r.token
+		}
 		if r.check {
 			r.token = "test-" + r.token
 		}
@@ -240,7 +244,7 @@ func (r *sharedRoom) manage(c control) *invitation {
 				p.approved = true
 				p.code = ""
 				p.from = max(r.elapsed, r.lastID)
-				if r.mode == "demo" {
+				if r.mode == "demo" || r.gpu {
 					p.from = max(r.elapsed*8, r.lastID)
 				}
 				p.offer(message{Type: "ready", Seconds: r.seconds})

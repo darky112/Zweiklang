@@ -174,7 +174,9 @@
   {{if or .GoogleReady (eq .GoogleSource "Deaktiviert")}}<details><summary>Zugriff verwalten</summary><form method="post">
    {{template "csrf" .CSRF}}<input type="hidden" name="provider" value="google">{{template "operations"}} </form></details>{{end}}
  </section>
- <section class="panel"><div class="section-title"><h2>Stimmtrennung</h2>{{if .Socket}}<span class="tag good">Socket vorhanden</span>{{else}}<span class="tag">Kein Socket</span>{{end}}</div>
+ <section class="panel"><div class="section-title"><h2>Modal T4</h2>{{if .GPU}}<span class="tag good">Konfiguriert</span>{{else}}<span class="tag">Aus</span>{{end}}</div>
+ <p>Optionaler Admin-Test im Live-Modus. Serverzugang in der systemd-Umgebung einrichten und mit check-modal prüfen. Aktivierung pro Gespräch auf der Startseite. Bei der Auswahl können zusätzliche Kosten für GPU und vier Audiokanäle entstehen.</p></section>
+ <section class="panel"><div class="section-title"><h2>Lokale Stimmtrennung</h2>{{if .Socket}}<span class="tag good">Socket vorhanden</span>{{else}}<span class="tag">Kein Socket</span>{{end}}</div>
  <p>Der lokale Dienst wird auf dem VPS eingerichtet. Ein vorhandener Socket bestätigt noch keine erfolgreiche Trennung. Der Hugging-Face-Token wird nur beim Modelldownload im Terminal benötigt.</p></section>
 {{else if eq .Page "settings"}}
  <h1>Betrieb</h1>

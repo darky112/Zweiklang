@@ -124,13 +124,23 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	mode, stt, mt, limit := a.mode, a.stt, a.mt, a.daily
 	shared := r.URL.Query().Get("shared") == "1"
+	gpu := r.URL.Query().Get("gpu") == "1"
 	check := shared && r.URL.Query().Get("check") == "1"
 	duration := a.duration
 	channels := 1
 	if mode == "demo" {
 		channels = 0
 	}
-	if check {
+	if gpu {
+		cfg, ok := modalConfig()
+		if check || !ok || !modalEnabled() || mode != "live" || !a.isAdmin(uid) {
+			a.mu.Unlock()
+			fail("Modal-Test nicht freigegeben. Bitte neu laden.")
+			return
+		}
+		stt = modalTranscriber{cfg, deepgram{key: a.keys.deep, multichannel: true}}
+		channels = 4
+	} else if check {
 		stt = micCheck{}
 		channels = 0
 		duration = min(duration, 3*time.Minute)
@@ -195,7 +205,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	if shared {
 		input = make(chan []byte, 50)
 		host := &seat{id: 1, name: "Gastgeber", approved: true, microphone: microphone{frames: input}}
-		room = &sharedRoom{ctx: ctx, cancel: cancel, app: a, mode: mode, check: check, seats: []*seat{host}, next: 1, updates: make(chan struct{}, 1)}
+		room = &sharedRoom{ctx: ctx, cancel: cancel, app: a, mode: mode, gpu: gpu, check: check, seats: []*seat{host}, next: 1, updates: make(chan struct{}, 1)}
 		defer room.close()
 		updates = room.updates
 		if r.URL.Query().Get("listen") == "1" {

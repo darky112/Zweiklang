@@ -90,6 +90,9 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) == 2 && os.Args[1] == "check-modal" {
+		return checkModal()
+	}
 	db, err := openDB(env("DB_PATH", "translater.db"))
 	if err != nil {
 		return errors.New("SQLite konnte nicht geöffnet werden")
@@ -189,7 +192,7 @@ func (a *app) render(w http.ResponseWriter, uid int64, msg string) {
 		Message                                      string
 		Pairs                                        []pair
 		Minutes                                      int
-		Guest                                        bool
+		Guest, GPU                                   bool
 		Version                                      string
-	}{uid > 0, mode == "demo", mode == "table", admin, paused, reversed, msg, pairs, minutes, uid < 0, buildVersion})
+	}{uid > 0, mode == "demo", mode == "table", admin, paused, reversed, msg, pairs, minutes, uid < 0, admin && mode == "live" && modalEnabled(), buildVersion})
 }

@@ -15,6 +15,9 @@ if (location.hash) history.replaceState(null,'',location.pathname)
 let current = null
 let joined = false
 const soundTest = token.startsWith('test-')
+if (token.startsWith('gpu-')) {
+  $('notice').prepend(element('p','','Experiment mit Modal T4. Audio geht zur Stimmtrennung an Modal im EWR. Temporäre Stimmmerkmale dienen der Zuordnung zu vier Spuren. Stimmen können vertauscht werden.'))
+}
 if (soundTest) {
   $('micCheck').checked = true
   $('notice').textContent = 'Mikrofontest ohne Cloud. Der Server vergleicht die Mikrofone und verwirft den Ton. Zeige deinen Code vor Ort.'

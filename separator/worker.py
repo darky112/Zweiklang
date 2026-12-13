@@ -1,4 +1,4 @@
-"""Local-only experimental speaker separation worker. One stream at a time."""
+"""Experimental speaker separation. The local service uses a private Unix socket."""
 from itertools import permutations
 import os
 from pathlib import Path
