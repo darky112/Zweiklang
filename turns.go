@@ -17,6 +17,7 @@ const (
 
 type turnBuffer struct {
 	confirmed, interim event
+	previousFinal      event
 	deadline, limit    time.Time
 	seen               map[int64]bool
 	latest             int64
@@ -62,6 +63,10 @@ func (r dgResult) parts(e event) []event {
 	if len(parts) < 2 {
 		return whole
 	}
+	for i := 1; i < len(parts); i++ {
+		parts[i-1].End = parts[i].Start
+	}
+	parts[len(parts)-1].End = e.End
 	return parts
 }
 
@@ -130,10 +135,21 @@ func (b *turnBuffer) push(r dgResult, now time.Time) []event {
 			b.seen = make(map[int64]bool)
 		}
 		b.seen[e.Start] = true
+		// Suppress shifted retransmissions before concatenating fragments.
+		if b.confirmed.Text != "" && sameAudio(e, b.previousFinal) {
+			if b.interim.Start == e.Start {
+				b.interim = event{}
+			}
+			if r.SpeechFinal {
+				return b.expire()
+			}
+			return b.preview()
+		}
 		// Never attach a delayed fragment to a later speaker.
 		if e.Start < b.latest {
 			return r.parts(e)
 		}
+		b.previousFinal = e
 		b.latest = e.Start
 		if b.interim.Start <= e.Start {
 			b.interim = event{}
@@ -153,6 +169,7 @@ func (b *turnBuffer) push(r dgResult, now time.Time) []event {
 				b.limit = now.Add(maxTurnWait)
 			} else {
 				b.confirmed.Text += " " + piece.Text
+				b.confirmed.End = piece.End
 			}
 		}
 		if r.SpeechFinal {

@@ -30,7 +30,7 @@ func parseSpec(r *http.Request) (streamSpec, bool) {
 type control struct {
 	Type, Lang string
 	ID         int64
-	Name       string // host display name for the "host" command
+	Name, Code string
 }
 
 func readClient(ctx context.Context, conn *websocket.Conn, size int, audio chan<- []byte, commands chan<- control) {
@@ -66,7 +66,7 @@ func readClient(ctx context.Context, conn *websocket.Conn, size int, audio chan<
 				return
 			case "ping":
 				continue
-			case "choose", "host", "lock", "unlock", "allow", "remove":
+			case "choose", "host", "lock", "unlock", "allow", "remove", "mute", "unmute":
 				select {
 				case commands <- cmd:
 				default:
@@ -115,20 +115,34 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	defer unlock()
 
-	// Read the per-user limit before taking the app lock, so a slow
-	// database never blocks other requests.
+	a.mu.Lock()
 	var individual int
 	if err := a.db.QueryRow("SELECT daily_minutes FROM users WHERE id=?", uid).Scan(&individual); err != nil {
+		a.mu.Unlock()
 		fail("Konto nicht verfügbar. Bitte neu anmelden.")
 		return
 	}
-	a.mu.Lock()
 	mode, stt, mt, limit := a.mode, a.stt, a.mt, a.daily
 	shared := r.URL.Query().Get("shared") == "1"
-	if shared && mode == "table" {
-		a.mu.Unlock()
-		fail("Gemeinsame Tische benötigen den Einzelmodus.")
-		return
+	check := shared && r.URL.Query().Get("check") == "1"
+	duration := a.duration
+	channels := 1
+	if mode == "demo" {
+		channels = 0
+	}
+	if check {
+		stt = micCheck{}
+		channels = 0
+		duration = min(duration, 3*time.Minute)
+	} else if mode == "table" {
+		if shared {
+			stt = deepgram{key: a.keys.deep}
+		} else {
+			channels = 4
+		}
+	}
+	if channels > 0 {
+		mt = usageTranslator{mt, a.db, uid}
 	}
 	if a.paused || (r.URL.Query().Get("mode") != mode && !(mode == "demo" && !r.URL.Query().Has("mode"))) {
 		a.mu.Unlock()
@@ -138,9 +152,9 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	if individual > 0 {
 		limit = individual * 60
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), a.duration)
+	ctx, cancel := context.WithTimeout(r.Context(), duration)
 	defer cancel()
-	current := &activeStream{token, cancel}
+	current := &activeStream{token: token, cancel: cancel}
 	previous := a.active[uid]
 	if a.valid(token) != uid || previous != nil && previous.token != token {
 		a.mu.Unlock()
@@ -160,8 +174,10 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		a.mu.Unlock()
 	}()
 
-	day := func() string { return time.Now().UTC().Format(time.DateOnly) }
-	if !a.reserve(uid, day(), limit) {
+	deadline, _ := ctx.Deadline()
+	remaining, ok := a.reserve(uid, limit, channels)
+	available := func() int { return min(remaining, int(time.Until(deadline)/time.Second)+1) }
+	if !ok {
 		fail("Tageslimit erreicht oder Zähler nicht verfügbar.")
 		return
 	}
@@ -179,19 +195,13 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	if shared {
 		input = make(chan []byte, 50)
 		host := &seat{id: 1, name: "Gastgeber", approved: true, microphone: microphone{frames: input}}
-		room = &sharedRoom{ctx: ctx, cancel: cancel, app: a, mode: mode, seats: []*seat{host}, next: 1, updates: make(chan struct{}, 1)}
+		room = &sharedRoom{ctx: ctx, cancel: cancel, app: a, mode: mode, check: check, seats: []*seat{host}, next: 1, updates: make(chan struct{}, 1)}
 		defer room.close()
 		updates = room.updates
-		ticker := time.NewTicker(time.Minute)
-		defer ticker.Stop()
-		rotate = ticker.C
-		room.mu.Lock()
-		invite := room.rotate()
-		room.mu.Unlock()
-		if !writeRoom(invite) || !writeRoom(room.state()) {
-			return
+		if r.URL.Query().Get("listen") == "1" {
+			host.frames = nil
+			input = nil
 		}
-		go room.mix(audio)
 	}
 	size := 2 * spec.rate / 50
 	go func() { defer cancel(); readClient(ctx, conn, size, input, commands) }()
@@ -202,6 +212,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	ended := make(chan error, 1)
 	go func() { ended <- stt.Run(ctx, spec, audio, events) }()
 	c := newConversation(spec.pair)
+	c.shared = shared
 	done := make(chan result, 4)
 	go c.worker(ctx, mt, done)
 	if mode == "table" || mode == "live" {
@@ -242,9 +253,14 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 			}
 			m.Type = "alive"
 		case <-quota.C:
-			if !a.reserve(uid, day(), limit) {
+			remaining, ok = a.reserve(uid, limit, channels)
+			if !ok {
 				fail("Tageslimit erreicht oder Zähler nicht verfügbar.")
 				return
+			}
+			m = message{Type: "alive", Seconds: available()}
+			if room != nil {
+				room.clock(m.Seconds)
 			}
 		case reason := <-ended:
 			if reason == errSeparator {
@@ -255,16 +271,35 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 			return
 		case e := <-events:
 			if e.Ready {
-				m.Type = "ready"
+				m = message{Type: "ready", Seconds: available()}
+				if room != nil && rotate == nil {
+					ticker := time.NewTicker(time.Minute)
+					defer ticker.Stop()
+					rotate = ticker.C
+					a.mu.Lock()
+					current.room = room
+					a.mu.Unlock()
+					room.mu.Lock()
+					room.seconds = m.Seconds
+					invite := room.rotate()
+					room.mu.Unlock()
+					if !writeRoom(invite) || !writeRoom(room.state()) {
+						return
+					}
+					go room.mix(audio)
+				}
 			} else {
 				m, err = c.accept(e)
 			}
 		case cmd := <-commands:
 			if cmd.Type == "choose" && spec.other(cmd.Lang) != "" {
 				m, err = c.choose(cmd.ID, cmd.Lang)
-			} else if room != nil {
+			} else if room != nil && rotate != nil {
 				if inv := room.manage(cmd); inv != nil && !writeRoom(*inv) {
 					return
+				}
+				if cmd.Type == "allow" && !room.admitted(cmd.ID) {
+					m = message{Type: "denied", ID: cmd.ID}
 				}
 			}
 		case res := <-done:
@@ -277,7 +312,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		if !send(m) {
 			return
 		}
-		if room != nil && (m.Type == "partial" || m.Type == "segment") {
+		if room != nil && (m.Type == "dismiss" || m.Type == "partial" || m.Type == "segment") {
 			room.publish(m)
 		}
 	}

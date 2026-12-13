@@ -14,6 +14,11 @@ if (location.hash) history.replaceState(null,'',location.pathname)
 
 let current = null
 let joined = false
+const soundTest = token.startsWith('test-')
+if (soundTest) {
+  $('micCheck').checked = true
+  $('notice').textContent = 'Mikrofontest ohne Cloud. Der Server vergleicht die Mikrofone und verwirft den Ton. Zeige deinen Code vor Ort.'
+}
 const interrupted = 'Verbindung unterbrochen. Bitte erneut beitreten.'
 const permission = 'Bitte in Safari unter „Website-Einstellungen“ das Mikrofon erlauben oder ohne Mikrofon beitreten.'
 
@@ -62,6 +67,7 @@ function retire(card) {
 
 function finish(state, detail = '') {
   const s = current
+  clearDesk()
   current = null // Invalidate all pending permission, socket and worklet callbacks first.
   if (s) {
     clearInterval(s.timer)
@@ -78,6 +84,7 @@ function finish(state, detail = '') {
     s.partial.clear()
     renderPartial(s)
   }
+  $('history').replaceChildren()
   $('roster').hidden = true
   $('empty').hidden = $('history').children.length > 0
   status(state, detail)
@@ -100,6 +107,7 @@ function show(s, m) {
     s.partial.delete(m.Track)
     renderPartial(s)
   }
+  if (m.Type === 'dismiss') return
   const list = $('history')
   const nearEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 70
   if (m.Retire != null) {
@@ -123,17 +131,6 @@ function show(s, m) {
   if (nearEnd) list.scrollTop = list.scrollHeight
 }
 
-function renderRoster(s, m) {
-  const people = m.People || []
-  $('people').replaceChildren(...people.map(p => {
-    const cls = [p.ID === m.Active && m.Active > 0 ? 'speaking' : '', p.ID === s.id ? 'self' : ''].join(' ').trim()
-    const li = element('li',cls,p.Name + (p.ID === s.id ? ' (du)' : ''))
-    if (!p.Mic) li.append(element('small','',' · liest mit'))
-    return li
-  }))
-  $('roster').hidden = people.length === 0
-  $('locked').hidden = !m.Locked
-}
 
 function ready(s, ws, rate) {
   if (s.ready) return
@@ -145,7 +142,7 @@ function ready(s, ws, rate) {
       const node = s.node = new AudioWorkletNode(s.ctx,'pcm',{channelCount:1,channelCountMode:'explicit'})
       node.onprocessorerror = () => s.fail('Audiofehler. Bitte erneut beitreten.')
       node.port.onmessage = ({data}) => {
-        if (current !== s || ws.readyState !== WebSocket.OPEN) return
+        if (current !== s || s.muted || ws.readyState !== WebSocket.OPEN) return
         s.lastAudio = performance.now()
         if (ws.bufferedAmount > rate || performance.now() - s.last > 6500) return s.fail(interrupted)
         ws.send(data)
@@ -154,7 +151,8 @@ function ready(s, ws, rate) {
       s.source.connect(node).connect(s.ctx.destination)
     } catch { return s.fail('Audio konnte nicht gestartet werden. Bitte erneut beitreten.') }
   }
-  status('Am Tisch')
+  initDesk(s)
+  status(s.check ? 'Mikrofontest' : 'Am Tisch')
 }
 
 async function join() {
@@ -162,7 +160,7 @@ async function join() {
   const name = $('name').value.trim()
   if (!validName(name)) return status('Bereit','Bitte einen Namen mit höchstens 24 Zeichen eingeben.')
   const useMic = $('micCheck').checked
-  const s = {cards:new Map(), partial:new Map(), useMic, last:performance.now()}
+  const s = {check:soundTest,cards:new Map(), partial:new Map(), useMic, last:performance.now()}
   current = s
   joined = true
   const fail = s.fail = (msg = interrupted) => { if (current === s) finish('Getrennt',msg) }
@@ -201,8 +199,9 @@ async function join() {
     s.timer = setInterval(() => {
       if (current !== s) return
       const now = performance.now()
-      if (s.node && now - s.lastAudio > 3500) return fail('Kein Mikrofonsignal. Bitte erneut beitreten.')
+      if (s.node && !s.muted && now - s.lastAudio > 3500) return fail('Kein Mikrofonsignal. Bitte erneut beitreten.')
       if (now - s.last > 7000) return fail()
+      updateClock(s,{})
       if (ws.readyState === WebSocket.OPEN) ws.send('{"Type":"ping"}')
     },2000)
     ws.onerror = ws.onclose = () => fail('Verbindung beendet. Bitte erneut beitreten oder den QR-Code neu scannen.')
@@ -211,14 +210,18 @@ async function join() {
       s.last = performance.now()
       let m
       try { m = JSON.parse(data) } catch { return }
+      if (m.Seconds) updateClock(s,m)
       switch (m.Type) {
         case 'error': return finish('Abgelehnt',m.Text)
         case 'ended': return finish('Beendet',m.Text)
         case 'waiting':
           s.id = m.ID
+          $('proof').hidden = false
+          $('digits').textContent = m.Text
           return status('Wartet auf Freigabe')
         case 'ready': return ready(s,ws,rate)
         case 'roster': return renderRoster(s,m)
+        case 'dismiss':
         case 'partial':
         case 'segment': return show(s,m)
       }

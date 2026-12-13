@@ -32,6 +32,7 @@ func openDB(path string) (*sql.DB, error) {
  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,salt BLOB NOT NULL,hash BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY,uid INTEGER NOT NULL REFERENCES users(id),expires INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS usage(uid INTEGER REFERENCES users(id),day TEXT,seconds INTEGER NOT NULL,PRIMARY KEY(uid,day));
+ CREATE TABLE IF NOT EXISTS meters(uid INTEGER REFERENCES users(id) ON DELETE CASCADE,day TEXT,credited INTEGER NOT NULL DEFAULT 0,audio INTEGER NOT NULL DEFAULT 0,chars INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(uid,day));
  CREATE TABLE IF NOT EXISTS preferences(id INTEGER PRIMARY KEY CHECK(id=1),mode TEXT NOT NULL,minutes INTEGER NOT NULL,daily INTEGER NOT NULL,paused INTEGER NOT NULL,reversed INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS credentials(provider TEXT PRIMARY KEY, encrypted BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS changes(id INTEGER PRIMARY KEY,ts INTEGER NOT NULL,actor INTEGER NOT NULL,action TEXT NOT NULL,target INTEGER NOT NULL);`)
@@ -240,15 +241,4 @@ func (a *app) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	setCookie(w, "", -1)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
-}
-
-// Reserve small blocks before forwarding audio. Reconnects cannot reset the cap.
-func (a *app) reserve(uid int64, day string, limit int) bool {
-	result, err := a.db.Exec(`INSERT INTO usage VALUES(?,?,5)
- ON CONFLICT(uid,day) DO UPDATE SET seconds=seconds+5 WHERE seconds+5<=?`, uid, day, limit)
-	if err != nil {
-		return false
-	}
-	n, err := result.RowsAffected()
-	return err == nil && n == 1
 }

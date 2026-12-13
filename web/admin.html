@@ -75,6 +75,12 @@
  {{range .Users}}
  <details class="panel user">
   <summary><strong>{{.Name}}</strong>{{if .Current}} <small>(du)</small>{{end}} <span class="tag">{{if .Admin}}Admin{{else}}Benutzer{{end}}</span> {{if .Disabled}}<span class="tag warm">Gesperrt</span>{{else if .Streaming}}<span class="tag good">Nimmt auf</span>{{end}}</summary>
+  <details><summary>Tageskontingent · {{duration .Consumed}} verbraucht</summary>
+   <form method="post">{{template "csrf" $.CSRF}}<input type="hidden" name="id" value="{{.ID}}">
+    <small>Gibt das volle Tageslimit erneut frei. Nutzungsstatistik und externe Kosten bleiben erhalten. Laufende Aufnahmen zuerst stoppen.</small>
+    {{template "confirm"}}<button name="action" value="reset">Verbrauch für heute zurücksetzen</button>
+   </form>
+  </details>
   <p>{{.Sessions}} {{if eq .Sessions 1}}Sitzung{{else}}Sitzungen{{end}} · Heute {{duration .Used}} · 7 Tage {{duration .Week}}</p>
   <form method="post">{{template "csrf" $.CSRF}}<input type="hidden" name="id" value="{{.ID}}">
    <div class="fields"><label>Benutzername<input name="name" value="{{.Name}}" maxlength="80" required></label>
@@ -117,7 +123,7 @@
   <h2>Aufnahmen · {{.Active}}</h2>
   {{if .Active}}
    {{range .Users}}{{if .Streaming}}<form method="post" class="line">{{template "csrf" $.CSRF}}
-    <input type="hidden" name="id" value="{{.ID}}"><strong>{{.Name}}</strong><button name="action" value="stop">Stoppen</button>
+    <input type="hidden" name="id" value="{{.ID}}"><div><strong>{{.Name}}</strong>{{if .Seats}}<small>{{if .Check}}Mikrofontest{{else}}Gemeinsamer Tisch{{end}} · {{.Seats}} dabei · {{.Waiting}} warten</small>{{end}}</div><button name="action" value="stop">{{if .Seats}}Tisch beenden{{else}}Stoppen{{end}}</button>
    </form>{{end}}{{end}}
    <form method="post">{{template "csrf" .CSRF}}<button class="danger" name="action" value="stop-all">Alle Aufnahmen stoppen</button></form>
   {{else}}<p>Zurzeit läuft keine Aufnahme.</p>{{end}}
@@ -177,10 +183,10 @@
   <form method="post" id="settings">{{template "csrf" .CSRF}}
    <label>Modus<select name="mode">
     <option value="demo" {{if eq .Mode "demo"}}selected{{end}}>Demo · Beispielsätze</option>
-    <option value="live" {{if eq .Mode "live"}}selected{{end}}>Live · Einzelmodus</option>
-    <option value="table" {{if eq .Mode "table"}}selected{{end}}>Tischmodus · experimentell</option>
+    <option value="live" {{if eq .Mode "live"}}selected{{end}}>Live · Einzelgerät und gemeinsamer Tisch</option>
+    <option value="table" {{if eq .Mode "table"}}selected{{end}}>Lokale Stimmtrennung · experimentell</option>
    </select></label>
-   <small>Beide Live-Modi benötigen HTTPS und beide API-Zugänge. Der Tischmodus benötigt zusätzlich den lokalen Trenndienst. Vier Audiokanäle können höhere Kosten verursachen.</small>
+   <small>Für mehrere Telefone „Live“ wählen und auf der Startseite den gemeinsamen Tisch aktivieren. Ein Audiokanal pro Tisch. Beide Live-Modi benötigen HTTPS und beide API-Zugänge. Lokale Stimmtrennung am Einzelgerät benötigt einen separaten Dienst und vier Kanäle.</small>
    <label>Sprachpaar beim Start<select name="order">
     <option value="de-ru" {{if not .Reversed}}selected{{end}}>Deutsch ↔ Russisch</option>
     <option value="ru-de" {{if .Reversed}}selected{{end}}>Russisch ↔ Deutsch</option>
@@ -203,7 +209,17 @@
  {{template "chart" .}}
  <section class="panel"><h2>Zeit pro Konto</h2>
  {{range .Users}}<div class="line"><strong>{{.Name}}</strong><div><b>{{duration .Used}} heute</b><small>{{duration .Week}} in 7 Tagen · {{if .Limit}}{{.Limit}}{{else}}{{$.Daily}}{{end}} min/Tag</small></div></div>{{end}}
- <small>Die Zeiten enthalten keine Anbieterpreise. Im Tischmodus kann eine Gesprächsminute vier Audiominuten entsprechen.</small></section>
+ </section>
+ <section class="panel"><h2>Kostenschätzung · 7 Tage</h2>
+  <p>{{.Audio}} Kanalsekunden Deepgram · {{.Chars}} Zeichen Google</p>
+  <small>Ab v0.5.0. Reservierte Live-Zeit in 5-Sekunden-Blöcken und Übersetzungsversuche inklusive Wiederholungen. Ohne Tests der Zugänge, Freikontingente, Tarifstaffeln und Steuern. Maßgeblich sind die Anbieterabrechnungen.</small>
+  <div class="fields">
+   <label>USD pro Audiominute<input id="audioRate" type="number" step="any" min="0" required></label>
+   <label>USD pro Million Zeichen<input id="textRate" type="number" step="any" min="0" required></label>
+  </div>
+  <output id="estimate" data-audio="{{.Audio}}" data-chars="{{.Chars}}">Eigene Preise eingeben</output>
+  <script defer src="/web/cost.js"></script>
+ </section>
  <section class="panel"><h2>Letzte Änderungen</h2>
  {{range .Changes}}<div class="line"><div><strong>{{.Action}}</strong>{{if .Target}} · {{.Target}}{{end}}<small>{{.Actor}}</small></div><small>{{.At}} UTC</small></div>{{else}}<p>Noch keine Änderungen über den Adminbereich.</p>{{end}}
  </section>

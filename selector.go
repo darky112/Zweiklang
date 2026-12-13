@@ -32,10 +32,14 @@ type microphone struct {
 	primed       bool
 	level, noise float64
 	current      []byte
+	good         int
+	envelope     [32]float64
 }
 
 func (m *microphone) sample() float64 {
 	m.current = nil
+	copy(m.envelope[:], m.envelope[1:])
+	m.envelope[31] = 0
 	// Drain every input on the same clock, including unselected microphones.
 	// Do not play a backlog when another phone takes over.
 	if m.frames == nil {
@@ -51,6 +55,7 @@ func (m *microphone) sample() float64 {
 	case frame := <-m.frames:
 		m.primed = true
 		m.current = mono16(frame)
+		m.good++
 	default:
 		m.level *= 0.7
 		m.primed = false
@@ -64,12 +69,14 @@ func (m *microphone) sample() float64 {
 		prev = x
 	}
 	rms := math.Sqrt(energy / 320)
+	m.envelope[31] = math.Log1p(rms)
 	if m.noise == 0 {
 		m.noise = 80
 	}
 	if rms < m.noise {
 		m.noise += 0.12 * (rms - m.noise)
-	} else {
+	} else if rms < max(160, m.noise*2.5) {
+		// Avoid learning a sustained loud voice as the background floor.
 		m.noise += 0.003 * (rms - m.noise)
 	}
 	// Discount persistent noise, low rumble and high-frequency hiss.
@@ -84,15 +91,37 @@ func (m *microphone) sample() float64 {
 
 type micSelector struct{ active, candidate, count, quiet int }
 
+// Compare 500 ms of log energy. A delayed copy of the active microphone
+// should not take over just because it repeats the end of a loud word.
+func delayedCopy(active, candidate *seat) bool {
+	for lag := 1; lag <= 6; lag++ {
+		var a, b, aa, bb, ab float64
+		const n = 25
+		for i := 32 - n; i < 32; i++ {
+			x, y := active.envelope[i-lag], candidate.envelope[i]
+			a += x
+			b += y
+			aa += x * x
+			bb += y * y
+			ab += x * y
+		}
+		va, vb := aa-a*a/n, bb-b*b/n
+		if va > 2 && vb > 2 && ab-a*b/n > 0.94*math.Sqrt(va*vb) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *micSelector) next(seats []*seat) []byte {
 	var best, active *seat
 	var high, level float64
 	for _, p := range seats {
-		if !p.approved {
+		if !p.approved || p.muted {
 			continue
 		}
 		score := p.sample()
-		if p.id == s.active {
+		if p.id == s.active && p.current != nil {
 			active = p
 			level = score
 		}
@@ -100,6 +129,11 @@ func (s *micSelector) next(seats []*seat) []byte {
 			best = p
 			high = score
 		}
+	}
+	// Missing audio bypasses the normal six-frame switching delay.
+	if active == nil {
+		s.active = 0
+		s.count = 0
 	}
 	if high < 2 {
 		s.quiet++
@@ -116,7 +150,7 @@ func (s *micSelector) next(seats []*seat) []byte {
 			s.count = 0
 		}
 		s.count++
-		if active == nil || s.count >= 6 {
+		if active == nil || (s.count >= 6 && (s.count > 12 || !delayedCopy(active, best))) {
 			active = best
 			s.active = best.id
 			s.count = 0
@@ -142,11 +176,22 @@ func (r *sharedRoom) mix(out chan<- []byte) {
 		case <-tick.C:
 			r.mu.Lock()
 			frame := selector.next(r.seats)
+			r.elapsed += 20000
 			if r.active != selector.active {
 				r.active = selector.active
 				r.changed = true
 			}
 			ticks++
+			if ticks%25 == 0 {
+				for _, p := range r.seats {
+					if p.frames == nil || p.muted || !p.approved {
+						continue
+					}
+					p.quality = p.good * 100 / 25
+					p.good = 0
+					r.changed = true
+				}
+			}
 			if ticks%10 == 0 && r.changed {
 				select {
 				case r.updates <- struct{}{}:

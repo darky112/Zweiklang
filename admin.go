@@ -17,6 +17,8 @@ type accountView struct {
 	ID                                  int64
 	Name                                string
 	Admin, Disabled, Current, Streaming bool
+	Seats, Waiting, Consumed            int
+	Check                               bool
 	Limit, Used, Week, Sessions         int
 }
 type sessionView struct {
@@ -38,6 +40,7 @@ type adminView struct {
 	Sessions                                             []sessionView
 	Changes                                              []changeView
 	Days                                                 []dailyView
+	Audio, Chars                                         int64
 	Today, Week, Active, Enabled                         int
 	Version                                              string
 }
@@ -119,7 +122,7 @@ func (a *app) overview(v *adminView, uid int64, token string) error {
 		return sql.ErrNoRows
 	}
 	v.options = a.options()
-	v.ModeLabel = map[string]string{"live": "Einzelmodus", "table": "Tischmodus", "demo": "Demo"}[a.mode]
+	v.ModeLabel = map[string]string{"live": "Live", "table": "Lokale Stimmtrennung", "demo": "Demo"}[a.mode]
 	u, _ := url.Parse(a.origin)
 	v.HTTPS = u.Scheme == "https"
 	v.Project = a.keys.project
@@ -138,23 +141,32 @@ func (a *app) overview(v *adminView, uid int64, token string) error {
 	first := now.AddDate(0, 0, -6).Format(time.DateOnly)
 	rows, err := a.db.Query(`SELECT u.id,u.name,u.admin,u.disabled,u.daily_minutes,
  COALESCE(SUM(CASE WHEN d.day=? THEN d.seconds ELSE 0 END),0),COALESCE(SUM(d.seconds),0),
- (SELECT count(*) FROM sessions WHERE uid=u.id AND expires>?)
+ (SELECT count(*) FROM sessions WHERE uid=u.id AND expires>?), coalesce((SELECT credited FROM meters WHERE uid=u.id AND day=?),0)
  FROM users u LEFT JOIN usage d ON d.uid=u.id AND d.day BETWEEN ? AND ?
- GROUP BY u.id ORDER BY u.name COLLATE NOCASE`, today, now.Unix(), first, today)
+ GROUP BY u.id ORDER BY u.name COLLATE NOCASE`, today, now.Unix(), today, first, today)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var user accountView
-		if err := rows.Scan(&user.ID, &user.Name, &user.Admin, &user.Disabled, &user.Limit, &user.Used, &user.Week, &user.Sessions); err != nil {
+		if err := rows.Scan(&user.ID, &user.Name, &user.Admin, &user.Disabled, &user.Limit, &user.Used, &user.Week, &user.Sessions, &user.Consumed); err != nil {
 			return err
 		}
 		if user.ID == uid {
 			v.Name = user.Name
 			user.Current = true
 		}
-		user.Streaming = a.active[user.ID] != nil
+		user.Consumed = user.Used - user.Consumed
+		if stream := a.active[user.ID]; stream != nil {
+			user.Streaming = true
+			if room := stream.room; room != nil {
+				room.mu.Lock()
+				user.Seats, user.Waiting = room.counts()
+				user.Check = room.check
+				room.mu.Unlock()
+			}
+		}
 		if !user.Disabled {
 			v.Enabled++
 		}
@@ -188,6 +200,9 @@ func (a *app) overview(v *adminView, uid int64, token string) error {
 	}
 	if v.Page != "overview" && v.Page != "usage" {
 		return nil
+	}
+	if err = a.db.QueryRow("SELECT coalesce(sum(audio),0),coalesce(sum(chars),0) FROM meters WHERE day BETWEEN ? AND ?", first, today).Scan(&v.Audio, &v.Chars); err != nil {
+		return err
 	}
 	peak := 1
 	for i := -6; i <= 0; i++ {
@@ -262,7 +277,7 @@ func (a *app) adminPost(w http.ResponseWriter, r *http.Request) {
 		}
 		redirectAdmin(w, r, "tested")
 		return
-	case "secret", "delete", "password", "role":
+	case "secret", "delete", "password", "role", "reset":
 		if !a.confirmAdmin(uid, r.PostForm.Get("confirm")) {
 			a.showAdmin(w, r, uid, token, "Admin-Passwort falsch oder zu viele Versuche. Bitte erneut prüfen.")
 			return

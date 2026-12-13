@@ -1,0 +1,134 @@
+'use strict'
+// Shared host/guest controls. Resolve the page's current connection at click time.
+function command(Type, fields = {}) {
+  if (current?.ready && current.ws.readyState === WebSocket.OPEN)
+    current.ws.send(JSON.stringify({Type,...fields}))
+}
+
+function initDesk(s) {
+  $('mute').hidden = !s.media
+  $('mute').textContent = 'Stumm'
+  $('mute').setAttribute('aria-pressed','false')
+  $('mute').onclick = () => {
+    if (s !== current || !s.media || !s.ready) return
+    s.muted = !s.muted
+    s.lastAudio = performance.now()
+    for (const track of s.media.getAudioTracks()) track.enabled = !s.muted
+    command(s.muted ? 'mute' : 'unmute')
+    $('mic').textContent = s.muted ? 'Stumm' : 'Mikrofon aktiv'
+    $('mute').textContent = s.muted ? 'Mikro an' : 'Stumm'
+    $('mute').setAttribute('aria-pressed',String(s.muted))
+  }
+  $('readOptions').hidden = s.check
+  $('reading').onchange = () => { document.body.dataset.reading = $('reading').value }
+  document.querySelector('.transcript').hidden = s.check
+  if ($('proof')) $('proof').hidden = true
+}
+
+function clearDesk() {
+  $('timeLeft').textContent = ''
+  $('mute').hidden = $('roster').hidden = true
+  $('mute').onclick = null
+  $('people').replaceChildren()
+  document.querySelector('.transcript').hidden = false
+  if ($('proof')) {
+    $('digits').textContent = ''
+    $('proof').hidden = true
+  } else {
+    $('requests').replaceChildren()
+    $('qr').removeAttribute('src')
+    $('copyLink').onclick = null
+    $('invite').open = true
+  }
+}
+
+function updateClock(s, m) {
+  if (m.Seconds) s.until = performance.now() + m.Seconds * 1000
+  if (!s.until) return
+  const sec = Math.max(0,Math.ceil((s.until - performance.now()) / 1000))
+  $('timeLeft').textContent = 'Noch ' + Math.floor(sec / 60) + ' min ' + String(sec % 60).padStart(2,'0') + ' s'
+}
+
+function invitation(s,m) {
+  $('invite').hidden = !m.Link
+  if (!m.Link) $('qr').removeAttribute('src')
+  else $('qr').src = m.Image
+  $('copyLink').textContent = 'Link kopieren'
+  $('copyLink').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(m.Link)
+      if (s === current) $('copyLink').textContent = 'Kopiert'
+    } catch { $('copyLink').textContent = 'Bitte QR-Code scannen' }
+  }
+}
+
+function requestRow(p) {
+  const form = document.createElement('form')
+  form.id = 'request-' + p.ID
+  const label = element('label','',p.Name + ' · Code vom Gastgerät')
+  const digits = document.createElement('input')
+  digits.id = label.htmlFor = 'code-' + p.ID
+  digits.inputMode = 'numeric'
+  digits.pattern = '[0-9]{4}'
+  digits.placeholder = '0000'
+  digits.autocomplete = 'off'
+  digits.maxLength = 4
+  digits.required = true
+  const allow = element('button','','Zulassen')
+  const remove = element('button','link','Ablehnen')
+  remove.type = 'button'
+  remove.onclick = () => command('remove',{ID:p.ID})
+  form.onsubmit = e => {
+    e.preventDefault()
+    command('allow',{ID:p.ID,Code:digits.value})
+  }
+  const error = element('small','','')
+  error.setAttribute('role','alert')
+  form.append(label,digits,allow,remove,error)
+  return form
+}
+
+// Keep controls mounted when the quality/level changes, including while typing.
+function renderRoster(s,m) {
+  const ids = new Set()
+  for (const p of m.People) {
+    if (!p.Approved) {
+      ids.add('request-' + p.ID)
+      if (!$('request-' + p.ID)) $('requests').append(requestRow(p))
+      continue
+    }
+    const key = 'seat-' + p.ID
+    ids.add(key)
+    let li = $(key)
+    if (!li) {
+      li = element('li','','')
+      li.id = key
+      li.append(element('span','',''),element('small','',''))
+      if (s.check && p.Mic) {
+        const level = document.createElement('meter')
+        level.max = 100
+        level.setAttribute('aria-label','Mikrofonpegel')
+        li.append(level)
+      }
+      if (s.shared && p.ID !== 1) {
+        const remove = element('button','link','Entfernen')
+        remove.onclick = () => command('remove',{ID:p.ID})
+        li.append(remove)
+      }
+      $('people').append(li)
+    }
+    li.classList.toggle('speaking',m.Active === p.ID && !p.Muted)
+    li.classList.toggle('self',p.ID === s.id)
+    li.firstChild.textContent = p.Name + (p.ID === s.id ? ' (du)' : '')
+    li.children[1].textContent = !p.Mic ? 'Liest mit' : p.Muted ? 'Stumm' :
+      (m.Active === p.ID ? 'Gewählt' : 'Mikrofon') + ' · ' + p.Quality + ' %'
+    if (li.querySelector('meter')) li.querySelector('meter').value = p.Level
+  }
+  for (const el of document.querySelectorAll('#people > li,#requests > form'))
+    if (!ids.has(el.id)) el.remove()
+  $('roster').hidden = false
+  if (s.shared) {
+    $('lock').textContent = m.Locked ? 'Wieder öffnen' : 'Tisch sperren'
+    $('lock').onclick = () => command(m.Locked ? 'unlock' : 'lock')
+  } else $('locked').hidden = !m.Locked
+}

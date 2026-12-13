@@ -28,7 +28,8 @@ type streamSpec struct {
 }
 type event struct {
 	Start               int64 // audio offset in microseconds, scoped to this WebSocket
-	Track               int   // 0 for mono, 1 to 4 for separated tracks
+	End                 int64
+	Track               int // 0 for mono, 1 to 4 for separated tracks
 	Text, Lang, Speaker string
 	Final, Ready        bool
 }
@@ -40,6 +41,7 @@ type Translator interface {
 }
 type message struct {
 	Type                                     string
+	Seconds                                  int `json:",omitempty"`
 	ID                                       int64
 	Track                                    int
 	Failed                                   bool
@@ -64,6 +66,7 @@ type result struct {
 }
 type conversation struct {
 	pair
+	shared         bool
 	segments       map[int64]*segment
 	latest         [5]int64
 	retiredThrough int64
@@ -106,6 +109,13 @@ func (c *conversation) accept(e event) (message, error) {
 		return message{Type: "partial", ID: e.Start, Track: e.Track, Speaker: e.Speaker, Text: e.Text, Lang: e.Lang}, nil
 	}
 	c.latest[e.Track] = max(c.latest[e.Track], e.Start)
+	if c.shared && e.Track == 0 && e.End > e.Start {
+		for _, s := range c.segments {
+			if sameAudio(e, s.event) {
+				return message{Type: "dismiss", ID: e.Start, Track: e.Track}, nil
+			}
+		}
+	}
 	var retired *int64
 	if len(c.segments) == correctionWindow {
 		oldest := e.Start
@@ -257,4 +267,21 @@ func (demo) Translate(ctx context.Context, src, dst, text string) (string, error
 		}
 	}
 	return "", errors.New("unknown demo line")
+}
+
+// Only collapse equivalent finals covering the same audio. Repetitions
+// outside the interval and contributions from different speakers survive.
+func sameAudio(a, b event) bool {
+	if a.Track != b.Track || a.Lang != b.Lang || a.Speaker != b.Speaker || a.End <= a.Start || b.End <= b.Start {
+		return false
+	}
+	if max(a.Start, b.Start)-min(a.Start, b.Start) > 200000 {
+		return false
+	}
+	overlap := min(a.End, b.End) - max(a.Start, b.Start)
+	if overlap*10 < 7*max(a.End-a.Start, b.End-b.Start) {
+		return false
+	}
+	clean := func(v string) string { return strings.TrimRight(strings.Join(strings.Fields(v), " "), ".!?…") }
+	return strings.EqualFold(clean(a.Text), clean(b.Text))
 }

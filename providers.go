@@ -56,6 +56,7 @@ type dgWord struct {
 type dgResult struct {
 	Type        string
 	Start       float64
+	Duration    float64
 	Final       bool  `json:"is_final"`
 	SpeechFinal bool  `json:"speech_final"`
 	Index       []int `json:"channel_index"`
@@ -74,6 +75,9 @@ func (d dgResult) parse() event {
 	}
 	alt := d.Channel.Alternatives[0]
 	e := event{Start: int64(math.Round(d.Start * 1e6)), Text: alt.Transcript, Final: d.Final}
+	if d.Duration > 0 {
+		e.End = int64(math.Round((d.Start + d.Duration) * 1e6))
+	}
 	// Hints only bias recognition. Conflicting or absent evidence requires a human.
 	langs := map[string]bool{}
 	for _, v := range alt.Languages {

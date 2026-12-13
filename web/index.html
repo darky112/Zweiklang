@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#f7f6f1">
 <title>Zweiklang · Live-Dolmetscher</title>
 <link rel="stylesheet" href="/web/style.css">
+{{if or .Signed .Guest}}<script defer src="/web/desk.js"></script>{{end}}
 {{if .Guest}}<script defer src="/web/guest.js"></script>{{else if .Signed}}<script defer src="/web/app.js"></script>{{end}}
 </head>
 <body data-mode="{{if .Demo}}demo{{else if .Table}}table{{else}}live{{end}}" data-reversed="{{.Reversed}}">
@@ -27,18 +28,16 @@
    {{else}}<p><b>Externe KI-Dienste</b> verarbeiten die Beiträge in der EU. Audio geht an Deepgram, Text an Google Cloud. Bitte nur mit Zustimmung beitreten.</p>{{end}}
    <small>Der Gastgeber muss dich am Hauptgerät zulassen.</small>
   </div>
-  <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span></div>
+  <div id="proof" hidden>Zeige dem Gastgeber diesen Code <strong id="digits"></strong></div>
+  <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span><span id="timeLeft"></span></div>
   <p id="feedback" role="alert" hidden></p>
   <div class="controls">
+   <button id="mute" hidden>Stumm</button>
    <button class="primary" id="join">Beitreten</button>
    <button id="leave" hidden>Verlassen</button>
   </div>
  </section>
- <section class="panel people" id="roster" aria-labelledby="peopleHeading" hidden>
-  <h2 id="peopleHeading">Am Tisch</h2>
-  <p id="locked" hidden><small>Tisch gesperrt</small></p>
-  <ul id="people"></ul>
- </section>
+ {{template "desk" .}}
  <section class="transcript" aria-labelledby="heading">
   <div class="heading"><h2 id="heading">Verlauf</h2></div>
   <div id="empty"><p>Hier erscheinen Original und Übersetzung.</p></div>
@@ -79,25 +78,35 @@
    <template id="pairs">{{range .Pairs}}<i data-a="{{.First}}" data-b="{{.Second}}" data-left="{{.Left}}" data-right="{{.Right}}"></i>{{end}}</template>
   </div>
   <div id="notice">
+   <label class="check tableChoice"><input type="checkbox" id="shared" {{if .Table}}checked{{end}}>Gemeinsamer Tisch</label>
+   <div id="tableOptions" hidden>
+    <label>Dein Name<input id="hostName" maxlength="24" placeholder="Gastgeber" autocomplete="nickname"></label>
+    <label class="check"><input type="checkbox" id="soundTest">Nur Mikrofone testen</label>
+    <small id="tableHint">Gäste scannen den QR-Code und zeigen dir ihren Code. Alle freigegebenen Mikrofone senden an den Server. Er wählt automatisch ein Gerät aus. Bitte nacheinander sprechen.</small>
+   </div>
+   <div id="processing">
    {{if .Demo}}
    <p><b>Demo mit simulierten Stimmen A–C.</b> Keine KI-Verarbeitung. Im Live-Modus verarbeiten Deepgram (Audio) und Google Cloud (Text) die Beiträge in der EU.</p>
    <label class="check"><input type="checkbox" id="micCheck">Mikrofon testen</label>
    <small>Optional. Der Server verwirft den Ton sofort.</small>
    {{else}}
-   {{if .Table}}<p><b>Tischmodus · experimentell.</b> Der Server trennt den Ton und vergleicht Stimmen im Arbeitsspeicher für dieses Gespräch. Stimmen können fehlen oder vertauscht werden.</p>{{end}}
+   {{if .Table}}<p id="separation"><b>Lokale Stimmtrennung · experimentell.</b> Der Server trennt den Ton und vergleicht Stimmen im Arbeitsspeicher für dieses Gespräch. Stimmen können fehlen oder vertauscht werden.</p>{{end}}
    <p><b>Externe KI-Dienste</b> verarbeiten die Beiträge in der EU. Audio geht an Deepgram, Text an Google Cloud. Bitte vorher alle am Tisch um Zustimmung bitten.</p>
    <small>Bis zu {{.Minutes}} Min. pro Gespräch, solange das Tageslimit reicht.{{if .Admin}} <a href="/admin?view=settings">Limits ändern</a>{{end}}</small>
    {{end}}
+   </div>
   </div>
-  <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span></div>
+  <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span><span id="timeLeft"></span></div>
   <p id="feedback" role="alert" hidden></p>
   {{if .Paused}}<p class="error" role="status">Aufnahmen sind wegen Wartungsarbeiten pausiert. Bitte später neu laden.</p>{{end}}
   <div class="controls">
+   <button id="mute" hidden>Stumm</button>
    <button class="primary" id="start" {{if .Paused}}disabled{{end}}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v4"/></svg><span>Live-Übersetzung starten</span></button>
    <button id="pause" hidden>Ⅱ &nbsp; Pause</button>
    <button id="stop" hidden>■ &nbsp; Stopp</button>
   </div>
  </section>
+ {{template "desk" .}}
  <section class="transcript" aria-labelledby="heading">
   <div class="heading"><h2 id="heading">Verlauf</h2><button class="link" id="clear" hidden>Leeren</button></div>
   <div id="empty">
@@ -106,10 +115,32 @@
   </div>
   <div id="partial" hidden></div>
   <div id="history" aria-live="polite" aria-relevant="additions text"></div>
-  <p class="tip">{{if .Demo}}Die Stimmen sind simuliert. Ab dem zweiten Beispiel erscheinen drei Beiträge gleichzeitig.{{else if .Table}}Stimmtrennung im Test. A–D sind geschätzte Spuren. Bei Überschneidungen können Wörter und Zuordnungen falsch sein.{{else}}Einzelmodus ohne Stimmtrennung. Bitte nacheinander sprechen.{{end}} Der Verlauf bleibt nur auf dieser Seite.</p>
+  <p id="soloTip" class="tip">{{if .Demo}}Die Stimmen sind simuliert. Ab dem zweiten Beispiel erscheinen drei Beiträge gleichzeitig.{{else if .Table}}Stimmtrennung im Test. A–D sind geschätzte Spuren. Bei Überschneidungen können Wörter und Zuordnungen falsch sein.{{else}}Einzelmodus ohne Stimmtrennung. Bitte nacheinander sprechen.{{end}} Der Verlauf bleibt nur auf dieser Seite.</p>
  </section>
 </main>
 {{end}}
 <small class="version">{{.Version}}</small>
 </body>
 </html>
+
+{{define "desk"}}
+<section class="panel people" id="roster" aria-labelledby="peopleHeading" hidden>
+ <div class="heading"><h2 id="peopleHeading">Am Tisch</h2>
+ {{if .Guest}}<small id="locked" hidden>Gesperrt</small>{{else}}<button id="lock" class="link">Tisch sperren</button>{{end}}
+ </div>
+ {{if not .Guest}}
+ <div id="requests"></div>
+ <details id="invite" open>
+  <summary>Gäste einladen</summary>
+  <img id="qr" alt="QR-Code zum Beitreten" width="240" height="240">
+  <small>Wechselt jede Minute. Gib nur Gäste frei, deren Code du vor Ort siehst.</small>
+  <button class="link" id="copyLink">Link kopieren</button>
+ </details>
+ {{end}}
+ <ul id="people"></ul>
+ <small>Grün markiert das gewählte Mikrofon. Prozent zeigt den Anteil verfügbarer Audioframes. Gleichzeitige Stimmen können sich überdecken.</small>
+</section>
+<label id="readOptions" hidden>Größer anzeigen
+ <select id="reading"><option value="">Beide Sprachen</option><option value="de">Deutsch</option><option value="ru">Русский</option></select>
+</label>
+{{end}}

@@ -27,6 +27,20 @@ $('left').onchange = () => setPair($('left').value,$('right').value)
 $('swap').onclick = () => setPair($('right').value,$('left').value)
 
 let current = null
+function setupDesk() {
+  const shared = $('shared').checked
+  const check = shared && $('soundTest').checked
+  $('tableOptions').hidden = !shared
+  $('processing').hidden = check
+  $('soloTip').hidden = shared
+  if ($('separation')) $('separation').hidden = shared
+  $('tableHint').textContent = check
+    ? '3 Minuten mit automatischer Auswahl. Audio bleibt auf eurem Server und wird verworfen. Keine Cloud-Aufrufe. Das Tageslimit zählt mit.'
+    : 'Gäste scannen den QR-Code und zeigen dir ihren Code. Alle freigegebenen Mikrofone senden an den Server. Er wählt automatisch ein Gerät aus. Bitte nacheinander sprechen.'
+  $('start').querySelector('span').textContent = check ? 'Mikrofone testen' : shared ? 'Tisch öffnen' : 'Live-Übersetzung starten'
+}
+$('shared').onchange = $('soundTest').onchange = setupDesk
+setupDesk()
 const interrupted = 'Verbindung unterbrochen. Bitte neu starten und das Mikrofon bei Bedarf erneut erlauben.'
 const permission = 'Bitte in Safari unter „Website-Einstellungen“ das Mikrofon erlauben und erneut starten.'
 function status(state, detail = '') {
@@ -39,10 +53,12 @@ function status(state, detail = '') {
   $('status').classList.toggle('on', !!current?.ready)
   $('start').hidden = live
   $('start').querySelector('span').textContent = state === 'Pausiert' ? 'Fortsetzen' : 'Live-Übersetzung starten'
-  $('pause').hidden = !current?.ready
+  if (state !== 'Pausiert') setupDesk()
+  $('pause').hidden = !current?.ready || current.shared
+  $('stop').textContent = current?.shared ? 'Tisch beenden' : '■  Stopp'
   $('stop').hidden = !live && state !== 'Pausiert'
   $('notice').hidden = live
-  for (const id of ['left','right','swap','micCheck']) if ($(id)) $(id).disabled = live || state === 'Pausiert'
+  for (const id of ['left','right','swap','micCheck','shared','soundTest','hostName']) if ($(id)) $(id).disabled = live || state === 'Pausiert'
 }
 function stopMedia(media) { media?.getTracks().forEach(track => track.stop()) }
 async function keepScreenOn(s) {
@@ -62,6 +78,7 @@ function retire(card) {
 }
 function finish(state, detail) {
   const s = current
+  clearDesk()
   current = null // Invalidate all pending permission, socket and worklet callbacks first.
   if (s) {
     clearInterval(s.timer)
@@ -120,6 +137,7 @@ function show(s, m) {
     s.partial.delete(m.Track)
     renderPartial(s)
   }
+  if (m.Type === 'dismiss') return
   const list = $('history')
   const nearEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 70
   if (m.Retire != null) {
@@ -169,9 +187,12 @@ function renderPartial(s) {
 async function start() {
   if (current) return
   const s = {langs:[$('left').value,$('right').value], cards:new Map(), partial:new Map(), cleared:-1}
+  s.shared = $('shared').checked
+  s.check = s.shared && $('soundTest').checked
+  s.id = 1
   current = s
   const fail = (msg = interrupted) => { if (current === s) finish('Unterbrochen', msg) }
-  const useMic = !demo || $('micCheck').checked
+  const useMic = s.check || !demo || $('micCheck').checked
   status(useMic ? 'Mikrofon freigeben' : 'Startet')
   let rate = 48000
   try {
@@ -197,13 +218,19 @@ async function start() {
     const url = new URL('/stream',location.href)
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     url.search = new URLSearchParams({a:s.langs[0], b:s.langs[1], rate,mode:document.body.dataset.mode})
+    if (s.shared) {
+      url.searchParams.set('shared','1')
+      if (s.check) url.searchParams.set('check','1')
+      if (!useMic) url.searchParams.set('listen','1')
+    }
     const ws = s.ws = new WebSocket(url)
     let last = performance.now()
     s.timer = setInterval(() => {
       if (current !== s) return
-      if (s.ready && useMic && performance.now() - s.lastAudio > 3500)
+      if (s.ready && useMic && !s.muted && performance.now() - s.lastAudio > 3500)
         return fail('Kein Mikrofonsignal. Bitte neu starten und das Mikrofon erneut erlauben.')
       if (performance.now() - last > 7000) return fail()
+      updateClock(s,{})
       if (ws.readyState === WebSocket.OPEN) ws.send('{"Type":"ping"}')
     },2000)
     ws.onerror = ws.onclose = () => fail('Verbindung beendet. Neu starten oder Seite zum Anmelden neu laden. Mikrofon ggf. erneut erlauben.')
@@ -211,18 +238,30 @@ async function start() {
       if (current !== s) return
       last = performance.now()
       const m = JSON.parse(data)
+      if (m.Seconds) updateClock(s,m)
+      if (m.Type === 'invite') return invitation(s,m)
+      if (m.Type === 'roster') return renderRoster(s,m)
+      if (m.Type === 'denied') {
+        const error = $('request-' + m.ID)?.querySelector('small')
+        if (error) error.textContent = 'Code prüfen oder neu beitreten.'
+        return
+      }
       if (m.Type === 'error') return fail(m.Text)
       if (m.Type === 'ready') {
         clearTimeout(s.startup)
         s.ready = true
+        keepScreenOn(s)
+        if (s.shared) {
+          initDesk(s)
+          command('host',{Name:$('hostName').value.trim() || 'Gastgeber'})
+        }
         if (useMic) {
-          keepScreenOn(s)
           s.lastAudio = performance.now()
           try {
             const node = s.node = new AudioWorkletNode(s.ctx,'pcm',{channelCount:1,channelCountMode:'explicit'})
             node.onprocessorerror = () => fail('Audiofehler. Bitte neu starten.')
             node.port.onmessage = ({data}) => {
-              if (current !== s || ws.readyState !== WebSocket.OPEN) return
+              if (current !== s || s.muted || ws.readyState !== WebSocket.OPEN) return
               s.lastAudio = performance.now()
               if (ws.bufferedAmount > rate || performance.now() - last > 6500) return fail()
               ws.send(data)
@@ -231,9 +270,9 @@ async function start() {
             s.source.connect(node).connect(s.ctx.destination)
           } catch { return fail('Audio konnte nicht gestartet werden. Bitte erneut freigeben.') }
         }
-        status(demo ? 'Demo läuft' : 'Live')
+        status(s.check ? 'Mikrofontest' : demo ? 'Demo läuft' : s.shared ? 'Tisch live' : 'Live')
       }
-      if (['segment','partial'].includes(m.Type)) show(s,m)
+      if (['segment','partial','dismiss'].includes(m.Type)) show(s,m)
     }
   } catch (e) {
     fail(e.name === 'NotAllowedError' ? permission : 'Start fehlgeschlagen. Mikrofon und Verbindung prüfen, dann erneut starten.')

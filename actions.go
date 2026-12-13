@@ -148,6 +148,13 @@ func (a *app) modify(actor int64, token string, r *http.Request) (string, error)
 			return "", wrongTarget
 		}
 		switch action {
+		case "reset":
+			if a.active[target] != nil {
+				return "", errors.New("Bitte zuerst die laufende Aufnahme stoppen.")
+			}
+			label = "Tagesverbrauch zurückgesetzt"
+			_, err = tx.Exec(`INSERT INTO meters(uid,day,credited) VALUES(?1,?2,coalesce((SELECT seconds FROM usage WHERE uid=?1 AND day=?2),0))
+ ON CONFLICT(uid,day) DO UPDATE SET credited=excluded.credited`, target, usageDay())
 		case "edit":
 			newName := strings.TrimSpace(f.Get("name"))
 			limit := number(f.Get("limit"))
