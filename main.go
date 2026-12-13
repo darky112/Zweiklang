@@ -72,12 +72,12 @@ type app struct {
 	gate             loginGate
 	mu               sync.Mutex
 	active           map[int64]*activeStream
-	invites sync.Map
-	joining chan struct{}
+	invites          sync.Map
+	joining          chan struct{}
 }
 
 func newApp(c config, db *sql.DB) *app {
-	return &app{config: c, db: db, stt: demo{}, mt: demo{}, active: make(map[int64]*activeStream), joining:make(chan struct{},64), keyPath: vaultPath(),
+	return &app{config: c, db: db, stt: demo{}, mt: demo{}, active: make(map[int64]*activeStream), joining: make(chan struct{}, 64), keyPath: vaultPath(),
 		keys: providerKeys{deepSource: serverSource, googleSource: serverSource}}
 }
 
@@ -142,8 +142,8 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /login", a.login)
 	mux.HandleFunc("POST /logout", a.logout)
 	mux.HandleFunc("GET /stream", a.stream)
-	mux.HandleFunc("GET /join",func(w http.ResponseWriter,r *http.Request){a.render(w,-1,"")})
-	mux.HandleFunc("GET /guest",a.guest)
+	mux.HandleFunc("GET /join", func(w http.ResponseWriter, r *http.Request) { a.render(w, -1, "") })
+	mux.HandleFunc("GET /guest", a.guest)
 	mux.HandleFunc("GET /admin", a.adminPage)
 	mux.HandleFunc("POST /admin", a.adminPost)
 	static := http.FileServerFS(assets)
@@ -188,6 +188,7 @@ func (a *app) render(w http.ResponseWriter, uid int64, msg string) {
 		Message                                      string
 		Pairs                                        []pair
 		Minutes                                      int
-		Guest bool
-	}{uid != 0, mode == "demo", mode == "table", admin, paused, reversed, msg, pairs, minutes, uid<0})
+		Guest                                        bool
+		Version                                      string
+	}{uid != 0, mode == "demo", mode == "table", admin, paused, reversed, msg, pairs, minutes, uid < 0, buildVersion})
 }

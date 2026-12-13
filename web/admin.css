@@ -88,3 +88,5 @@ main p {margin:12px 0;color:var(--muted);font-size:.95rem}
  .stats small,.stats span {font-size:.68rem}
  .stats b {font-size:1rem}
 }
+
+.version {position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));font-size:.72rem;color:#54686c;opacity:.75;pointer-events:none;font-variant-numeric:tabular-nums}

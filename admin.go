@@ -39,6 +39,7 @@ type adminView struct {
 	Changes                                              []changeView
 	Days                                                 []dailyView
 	Today, Week, Active, Enabled                         int
+	Version                                              string
 }
 
 func durationLabel(sec int) string {
@@ -91,7 +92,7 @@ var notices = map[string]string{
 }
 
 func (a *app) showAdmin(w http.ResponseWriter, r *http.Request, uid int64, token, problem string) {
-	v := adminView{Page: adminSection(r), CSRF: adminCSRF(token), Origin: a.origin, Notice: notices[r.URL.Query().Get("ok")], Problem: problem}
+	v := adminView{Page: adminSection(r), CSRF: adminCSRF(token), Origin: a.origin, Notice: notices[r.URL.Query().Get("ok")], Problem: problem, Version: buildVersion}
 	if problem != "" {
 		v.Notice = ""
 	}
