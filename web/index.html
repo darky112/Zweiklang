@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f7f6f1">
 <title>Zweiklang · Live-Dolmetscher</title>
 <link rel="stylesheet" href="/web/style.css">
-{{if .Signed}}<script defer src="/web/app.js"></script>{{end}}
+{{if .Guest}}<script defer src="/web/guest.js"></script>{{else if .Signed}}<script defer src="/web/app.js"></script>{{end}}
 </head>
 <body data-mode="{{if .Demo}}demo{{else if .Table}}table{{else}}live{{end}}" data-reversed="{{.Reversed}}">
 <header>
@@ -14,7 +14,40 @@
  {{if .Demo}}<span class="badge">Demo</span>{{end}}
  {{if .Signed}}<form method="post" action="/logout" id="logout"><button class="link">Abmelden</button></form>{{end}}
 </header>
-{{if not .Signed}}
+{{if .Guest}}
+<main class="room guest">
+ <div class="heading room-title"><h1>Am Tisch mitlesen</h1></div>
+ <section class="panel setup join" aria-label="Beitreten">
+  <template id="pairs">{{range .Pairs}}<i data-a="{{.First}}" data-b="{{.Second}}" data-left="{{.Left}}" data-right="{{.Right}}"></i>{{end}}</template>
+  <label for="name">Dein Name</label>
+  <input id="name" autocomplete="nickname" autocapitalize="words" spellcheck="false" maxlength="24" enterkeyhint="go" required>
+  <label class="check"><input type="checkbox" id="micCheck" {{if not .Demo}}checked{{end}}>Mit meinem Mikrofon sprechen</label>
+  <div id="notice">
+   {{if .Demo}}<p><b>Demo.</b> Keine KI-Verarbeitung. Der Server verwirft deinen Ton sofort.</p>
+   {{else}}<p><b>Externe KI-Dienste</b> verarbeiten die Beiträge in der EU. Audio geht an Deepgram, Text an Google Cloud. Bitte nur mit Zustimmung beitreten.</p>{{end}}
+   <small>Der Gastgeber muss dich am Hauptgerät zulassen.</small>
+  </div>
+  <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span></div>
+  <p id="feedback" role="alert" hidden></p>
+  <div class="controls">
+   <button class="primary" id="join">Beitreten</button>
+   <button id="leave" hidden>Verlassen</button>
+  </div>
+ </section>
+ <section class="panel people" id="roster" aria-labelledby="peopleHeading" hidden>
+  <h2 id="peopleHeading">Am Tisch</h2>
+  <p id="locked" hidden><small>Tisch gesperrt</small></p>
+  <ul id="people"></ul>
+ </section>
+ <section class="transcript" aria-labelledby="heading">
+  <div class="heading"><h2 id="heading">Verlauf</h2></div>
+  <div id="empty"><p>Hier erscheinen Original und Übersetzung.</p></div>
+  <div id="partial" hidden></div>
+  <div id="history" aria-live="polite" aria-relevant="additions text"></div>
+  <p class="tip">Nur lesen und sprechen, keine Steuerung. Der Verlauf bleibt nur auf dieser Seite.</p>
+ </section>
+</main>
+{{else if not .Signed}}
 <main class="login">
  <section class="intro">
   <div class="example" aria-hidden="true">

@@ -147,7 +147,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /admin", a.adminPage)
 	mux.HandleFunc("POST /admin", a.adminPost)
 	static := http.FileServerFS(assets)
-	for _, file := range []string{"style.css", "app.js", "pcm.js", "admin.css"} {
+	for _, file := range []string{"style.css", "app.js", "guest.js", "pcm.js", "admin.css"} {
 		mux.Handle("GET /web/"+file, static)
 	}
 	u, _ := url.Parse(a.origin)
@@ -190,5 +190,5 @@ func (a *app) render(w http.ResponseWriter, uid int64, msg string) {
 		Minutes                                      int
 		Guest                                        bool
 		Version                                      string
-	}{uid != 0, mode == "demo", mode == "table", admin, paused, reversed, msg, pairs, minutes, uid < 0, buildVersion})
+	}{uid > 0, mode == "demo", mode == "table", admin, paused, reversed, msg, pairs, minutes, uid < 0, buildVersion})
 }

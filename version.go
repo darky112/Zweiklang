@@ -1,26 +1,41 @@
 package main
 
-import "runtime/debug"
+import (
+	"runtime/debug"
+	"strings"
+)
 
-// version can be set at build time:
+// release is the human-readable version number shown in the corner.
+// Raise it with every release (major.minor.patch). It is compiled into the
+// binary, so it also works with `go run`, `git archive` builds on the VPS
+// and builds without a .git folder.
+const release = "0.4.0"
+
+// version optionally overrides release at build time:
 //
-//	go build -ldflags "-X main.version=1.4.0"
-//
-// Without it, the short Git revision stamped by the Go toolchain is used.
+//	go build -ldflags "-X main.version=1.0.0"
 var version string
 
 var buildVersion = appVersion()
 
+// appVersion returns e.g. "v0.4.0" or "v0.4.0 · 6d6d536" when the Go
+// toolchain stamped the Git commit into the binary.
 func appVersion() string {
+	v := release
 	if version != "" {
-		return version
+		v = version
 	}
+	v = "v" + strings.TrimPrefix(v, "v")
+	if rev := revision(); rev != "" {
+		v += " · " + rev
+	}
+	return v
+}
+
+func revision() string {
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
-		return "dev"
-	}
-	if v := info.Main.Version; v != "" && v != "(devel)" {
-		return v
+		return ""
 	}
 	var rev string
 	dirty := false
@@ -33,7 +48,7 @@ func appVersion() string {
 		}
 	}
 	if rev == "" {
-		return "dev"
+		return ""
 	}
 	if len(rev) > 7 {
 		rev = rev[:7]

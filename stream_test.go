@@ -214,7 +214,7 @@ func TestLanguageSwitchDuplicatesAndCorrection(t *testing.T) {
 		t.Fatal("unknown language translated")
 	}
 	choose := func(lang string) {
-		if err := ws.WriteJSON(control{"choose", lang, 20}); err != nil {
+		if err := ws.WriteJSON(control{Type: "choose", Lang: lang, ID: 20}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -252,7 +252,7 @@ func TestTranslationTimeoutKeepsStreamAndPermitsExplicitRetry(t *testing.T) {
 	if m := read(t, ws, "segment"); m.Failed || m.Translation != "de Второй" {
 		t.Fatal(m)
 	}
-	if err := ws.WriteJSON(control{"choose", "de", 0}); err != nil {
+	if err := ws.WriteJSON(control{Type: "choose", Lang: "de"}); err != nil {
 		t.Fatal(err)
 	}
 	read(t, ws, "segment")
