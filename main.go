@@ -40,7 +40,7 @@ func configuration() (config, error) {
 	if c.mode != "demo" && c.mode != "live" && c.mode != "table" {
 		return c, errors.New("MODE muss demo, live oder table sein")
 	}
-	m, _ := strconv.Atoi(env("STREAM_MINUTES", "30"))
+	m, _ := strconv.Atoi(env("STREAM_MINUTES", "120"))
 	d, _ := strconv.Atoi(env("DAILY_MINUTES", "120"))
 	if m < 1 || m > 120 || d < 1 || d > 1440 {
 		return c, errors.New("Minutenlimits ungültig")
@@ -175,7 +175,7 @@ func (a *app) routes() http.Handler {
 
 func (a *app) render(w http.ResponseWriter, uid int64, msg string) {
 	a.mu.Lock()
-	mode, paused, reversed := a.mode, a.paused, a.reversed
+	mode, paused, reversed, minutes := a.mode, a.paused, a.reversed, int(a.duration/time.Minute)
 	a.mu.Unlock()
 	admin := uid != 0 && a.isAdmin(uid)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -183,5 +183,6 @@ func (a *app) render(w http.ResponseWriter, uid int64, msg string) {
 		Signed, Demo, Table, Admin, Paused, Reversed bool
 		Message                                      string
 		Pairs                                        []pair
-	}{uid != 0, mode == "demo", mode == "table", admin, paused, reversed, msg, pairs})
+		Minutes                                      int
+	}{uid != 0, mode == "demo", mode == "table", admin, paused, reversed, msg, pairs, minutes})
 }

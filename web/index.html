@@ -53,6 +53,7 @@
    {{else}}
    {{if .Table}}<p><b>Tischmodus · experimentell.</b> Der Server trennt den Ton und vergleicht Stimmen im Arbeitsspeicher für dieses Gespräch. Stimmen können fehlen oder vertauscht werden.</p>{{end}}
    <p><b>Externe KI-Dienste</b> verarbeiten die Beiträge in der EU. Audio geht an Deepgram, Text an Google Cloud. Bitte vorher alle am Tisch um Zustimmung bitten.</p>
+   <small>Bis zu {{.Minutes}} Min. pro Gespräch, solange das Tageslimit reicht.{{if .Admin}} <a href="/admin?view=settings">Limits ändern</a>{{end}}</small>
    {{end}}
   </div>
   <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span></div>

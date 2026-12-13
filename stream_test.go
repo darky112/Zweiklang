@@ -228,6 +228,39 @@ func TestLanguageSwitchDuplicatesAndCorrection(t *testing.T) {
 	}
 }
 
+type failOnce struct{ calls int }
+
+func (f *failOnce) Translate(ctx context.Context, src, dst, text string) (string, error) {
+	f.calls++
+	if f.calls == 1 {
+		return "", context.DeadlineExceeded
+	}
+	return dst + " " + text, nil
+}
+
+func TestTranslationTimeoutKeepsStreamAndPermitsExplicitRetry(t *testing.T) {
+	f := fixtureFor(t)
+	f.app.mt = new(failOnce)
+	ws, s := f.connect(t)
+	s.events <- event{Start: 0, Text: "Erster", Lang: "de", Final: true}
+	read(t, ws, "segment")
+	if m := read(t, ws, "segment"); !m.Failed || m.Text != "Erster" {
+		t.Fatal(m)
+	}
+	s.events <- event{Start: 1, Text: "Второй", Lang: "ru", Final: true}
+	read(t, ws, "segment")
+	if m := read(t, ws, "segment"); m.Failed || m.Translation != "de Второй" {
+		t.Fatal(m)
+	}
+	if err := ws.WriteJSON(control{"choose", "de", 0}); err != nil {
+		t.Fatal(err)
+	}
+	read(t, ws, "segment")
+	if m := read(t, ws, "segment"); m.Failed || m.Translation != "ru Erster" {
+		t.Fatal(m)
+	}
+}
+
 func TestStopDisconnectReconnectAndFrameLimit(t *testing.T) {
 	f := fixtureFor(t)
 	for step := 0; step < 4; step++ {

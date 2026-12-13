@@ -42,6 +42,8 @@ type message struct {
 	Type                                     string
 	ID                                       int64
 	Track                                    int
+	Failed                                   bool
+	Retire                                   *int64 `json:",omitempty"`
 	Text, Lang, Speaker, Translation, Target string
 }
 
@@ -62,14 +64,19 @@ type result struct {
 }
 type conversation struct {
 	pair
-	segments map[int64]*segment
-	latest   [5]int64
-	jobs     chan job
+	segments       map[int64]*segment
+	latest         [5]int64
+	retiredThrough int64
+	jobs           chan job
 }
 
 func newConversation(p pair) *conversation {
-	return &conversation{pair: p, segments: make(map[int64]*segment), jobs: make(chan job, 32)}
+	return &conversation{pair: p, retiredThrough: -1, segments: make(map[int64]*segment), jobs: make(chan job, 32)}
 }
+
+// Keep only recent correction data in server memory. Older cards stay readable
+// in the tab. The watermark also rejects duplicates after eviction.
+const correctionWindow = 300
 
 var busy = errors.New("stream limit")
 
@@ -82,10 +89,10 @@ func (c *conversation) accept(e event) (message, error) {
 	if e.Track != 0 {
 		e.Start = e.Start*8 + int64(e.Track)
 	}
-	if c.segments[e.Start] != nil {
+	if e.Start <= c.retiredThrough || c.segments[e.Start] != nil {
 		return message{}, nil
 	}
-	if len(e.Text) > 12000 || len(c.segments) >= 2000 {
+	if len(e.Text) > 12000 {
 		return message{}, busy
 	}
 	if c.other(e.Lang) == "" {
@@ -99,8 +106,23 @@ func (c *conversation) accept(e event) (message, error) {
 		return message{Type: "partial", ID: e.Start, Track: e.Track, Speaker: e.Speaker, Text: e.Text, Lang: e.Lang}, nil
 	}
 	c.latest[e.Track] = max(c.latest[e.Track], e.Start)
+	var retired *int64
+	if len(c.segments) == correctionWindow {
+		oldest := e.Start
+		for id := range c.segments {
+			oldest = min(oldest, id)
+		}
+		if oldest == e.Start {
+			return message{}, nil
+		}
+		delete(c.segments, oldest)
+		c.retiredThrough = oldest
+		retired = &oldest
+	}
 	c.segments[e.Start] = &segment{event: e, requested: map[string]bool{}, results: map[string]string{}}
-	return c.choose(e.Start, e.Lang)
+	m, err := c.choose(e.Start, e.Lang)
+	m.Retire = retired
+	return m, err
 }
 
 func (c *conversation) choose(id int64, lang string) (message, error) {
@@ -113,18 +135,27 @@ func (c *conversation) choose(id int64, lang string) (message, error) {
 		select {
 		case c.jobs <- job{id, lang, c.other(lang), s.Text}:
 			s.requested[lang] = true
+			delete(s.results, lang)
 		default:
-			return message{}, busy
+			s.results[lang] = ""
 		}
 	}
 	return s.view(c.pair), nil
 }
 func (s *segment) view(p pair) message {
-	return message{Type: "segment", ID: s.Start, Track: s.Track, Text: s.Text, Lang: s.chosen, Target: p.other(s.chosen), Translation: s.results[s.chosen], Speaker: s.Speaker}
+	text, done := s.results[s.chosen]
+	return message{Type: "segment", ID: s.Start, Track: s.Track, Text: s.Text, Lang: s.chosen, Target: p.other(s.chosen), Translation: text, Failed: done && text == "", Speaker: s.Speaker}
 }
 
 func (c *conversation) complete(r result) message {
 	s := c.segments[r.id]
+	if s == nil {
+		return message{}
+	}
+	if r.err != nil || strings.TrimSpace(r.text) == "" {
+		delete(s.requested, r.src)
+		r.text = ""
+	}
 	s.results[r.src] = r.text
 	if s.chosen != r.src {
 		return message{}

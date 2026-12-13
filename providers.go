@@ -34,9 +34,10 @@ func (d deepgram) endpoint(s streamSpec) string {
 	q := url.Values{
 		"model": {"nova-3"}, "language": {"multi"}, "language_hint": {s.First, s.Second},
 		"mip_opt_out": {"true"}, "encoding": {"linear16"}, "channels": {"1"}, "sample_rate": {strconv.Itoa(s.rate)},
-		"interim_results": {"true"}, "punctuate": {"true"}, "endpointing": {"300"}, "diarize_model": {"v1"},
+		"interim_results": {"true"}, "punctuate": {"true"}, "endpointing": {"800"}, "diarize_model": {"v1"},
 	}
 	if d.multichannel {
+		q.Set("endpointing", "300")
 		q.Del("diarize_model")
 		q.Set("multichannel", "true")
 		q.Set("channels", "4")
@@ -44,19 +45,25 @@ func (d deepgram) endpoint(s streamSpec) string {
 	return "wss://api.eu.deepgram.com/v1/listen?" + q.Encode()
 }
 
+type dgWord struct {
+	Word       string
+	Punctuated string `json:"punctuated_word"`
+	Start      float64
+	Language   string
+	Speaker    *int
+}
+
 type dgResult struct {
-	Type    string
-	Start   float64
-	Final   bool  `json:"is_final"`
-	Index   []int `json:"channel_index"`
-	Channel struct {
+	Type        string
+	Start       float64
+	Final       bool  `json:"is_final"`
+	SpeechFinal bool  `json:"speech_final"`
+	Index       []int `json:"channel_index"`
+	Channel     struct {
 		Alternatives []struct {
 			Transcript string
 			Languages  []string
-			Words      []struct {
-				Language string
-				Speaker  *int
-			}
+			Words      []dgWord
 		}
 	}
 }
@@ -146,6 +153,9 @@ func (d deepgram) Run(ctx context.Context, s streamSpec, audio <-chan []byte, ou
 			}
 		}
 	}()
+	if !d.multichannel {
+		return readTurns(ctx, ws, out)
+	}
 	for {
 		var r dgResult
 		if ws.ReadJSON(&r) != nil || r.Type == "Error" {

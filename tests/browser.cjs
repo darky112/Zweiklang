@@ -54,6 +54,7 @@ async function test() {
     await visit('usage')
     await page.getByText('Deepgram-Zugang geändert').waitFor()
     await visit('settings')
+    await page.fill('[name=minutes]','120')
     await page.fill('[name=daily]','55')
     await page.check('[name=paused]')
     await page.click('#settings button')
@@ -61,6 +62,7 @@ async function test() {
     assert(await page.isDisabled('#start'))
     await page.click('a[href="/admin"]')
     await visit('settings')
+    assert.equal(await page.inputValue('[name=minutes]'),'120')
     assert.equal(await page.inputValue('[name=daily]'),'55')
     await page.uncheck('[name=paused]')
     await page.click('#settings button')
@@ -86,6 +88,19 @@ async function test() {
     assert.deepEqual((await page.locator('.direction').allTextContents()).map(s => s.at(-1)), ['A','A','B','C'])
     assert.equal(await page.locator('#partial div').count(),0)
     await shot('overlap')
+    // Inject a failed update and retry the still-cached translation via the actual socket.
+    await page.evaluate(() => {
+      const m = {Type:'segment',ID:1,Track:1,Text:'Как хорошо, что вы здесь!',Lang:'ru',Target:'de',Failed:true}
+      current.ws.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(m)}))
+    })
+    await page.click('.retry')
+    await page.locator('article:first-child .translation').waitFor()
+    await page.evaluate(() => {
+      const m = {Type:'segment',ID:16000001,Track:1,Text:'Test',Lang:'de',Target:'ru',Translation:'Тест',Retire:1}
+      current.ws.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(m)}))
+    })
+    assert.equal(await page.locator('article:first-child .choose').count(),0)
+    assert.equal(await page.textContent('article:first-child .translation'),'Schön, dass ihr da seid!')
     await page.click('#pause')
     await state('Pausiert')
     await page.click('#start')

@@ -189,6 +189,7 @@
     <label>Minuten pro Gespräch<input type="number" min="1" max="120" name="minutes" value="{{.Minutes}}" required></label>
     <label>Minuten pro Tag und Konto<input type="number" min="1" max="1440" name="daily" value="{{.Daily}}" required></label>
    </div>
+   <small>Für zwei Stunden am Stück 120 Minuten pro Gespräch einstellen. Das Konto braucht noch mindestens 120 freie Tagesminuten. Ein eigenes Kontolimit hat Vorrang.</small>
    <label class="switch"><input type="checkbox" name="paused" {{if .Paused}}checked{{end}}>Wartungsmodus</label>
    <small>Beendet alle Aufnahmen und verhindert neue Starts. Die Anmeldung und der Adminbereich bleiben verfügbar.</small>
    <button class="primary" name="action" value="settings">Einstellungen speichern</button>

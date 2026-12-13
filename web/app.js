@@ -45,12 +45,28 @@ function status(state, detail = '') {
   for (const id of ['left','right','swap','micCheck']) if ($(id)) $(id).disabled = live || state === 'Pausiert'
 }
 function stopMedia(media) { media?.getTracks().forEach(track => track.stop()) }
+async function keepScreenOn(s) {
+  if (!navigator.wakeLock) return
+  try {
+    const lock = await navigator.wakeLock.request('screen')
+    if (current === s) s.lock = lock
+    else await lock.release()
+  } catch { /* The browser may refuse in low power mode. */ }
+}
+function retire(card) {
+  if (!card) return
+  card.querySelector('.choose')?.remove()
+  const pending = card.querySelector('.pending')
+  if (pending) pending.textContent = 'Ohne Übersetzung beendet'
+  card.classList.add('archived')
+}
 function finish(state, detail) {
   const s = current
   current = null // Invalidate all pending permission, socket and worklet callbacks first.
   if (s) {
     clearInterval(s.timer)
     clearTimeout(s.startup)
+    s.lock?.release().catch(() => {})
     if (s.node) {
       s.node.port.onmessage = null
       s.node.disconnect()
@@ -58,11 +74,7 @@ function finish(state, detail) {
     stopMedia(s.media)
     s.ctx?.close().catch(() => {})
     s.ws?.close()
-    for (const card of s.cards.values()) {
-      card.querySelector('.choose').remove()
-      const pending = card.querySelector('.pending')
-      if (pending) pending.textContent = 'Ohne Übersetzung beendet'
-    }
+    for (const card of s.cards.values()) retire(card)
   }
   $('partial').hidden = true
   $('partial').textContent = ''
@@ -110,6 +122,10 @@ function show(s, m) {
   }
   const list = $('history')
   const nearEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 70
+  if (m.Retire != null) {
+    retire(s.cards.get(m.Retire))
+    s.cards.delete(m.Retire)
+  }
   let card = s.cards.get(m.ID)
   if (!card) {
     card = document.createElement('article')
@@ -120,19 +136,25 @@ function show(s, m) {
   const who = m.Speaker ? ' · ' + (demo ? 'Demo ' : 'Stimme ') + m.Speaker : ''
   const label = m.Lang ? names.get(m.Lang) + ' → ' + names.get(m.Target) : 'Sprache unklar'
   const choice = element('div','choose',m.Lang ? 'Original' : 'Bitte wählen')
+  function choose(lang) {
+    if (current === s && s.ws.readyState === WebSocket.OPEN)
+      s.ws.send(JSON.stringify({Type:'choose',ID:m.ID,Lang:lang}))
+  }
   for (const lang of s.langs) {
     const button = element('button','',names.get(lang))
     button.setAttribute('aria-pressed',String(m.Lang === lang))
-    button.onclick = () => {
-      if (current === s && s.ws.readyState === WebSocket.OPEN && m.Lang !== lang)
-        s.ws.send(JSON.stringify({Type:'choose',ID:m.ID,Lang:lang}))
-    }
+    button.onclick = () => { if (m.Lang !== lang) choose(lang) }
     choice.append(button)
+  }
+  if (m.Failed) {
+    const retry = element('button','retry','Erneut übersetzen')
+    retry.onclick = () => choose(m.Lang)
+    choice.append(retry)
   }
   card.replaceChildren(element('small','direction',label + who),
     element('p','original',m.Text,m.Lang),
     element('p',m.Translation ? 'translation' : 'pending',
-      m.Translation || (m.Lang ? 'Übersetze …' : 'Welche Sprache wurde gesprochen?'),m.Translation && m.Target),choice)
+      m.Translation || (m.Failed ? 'Übersetzung fehlgeschlagen' : m.Lang ? 'Übersetze …' : 'Welche Sprache wurde gesprochen?'),m.Translation && m.Target),choice)
   $('clear').hidden = false
   if (nearEnd) list.scrollTop = list.scrollHeight
 }
@@ -194,6 +216,7 @@ async function start() {
         clearTimeout(s.startup)
         s.ready = true
         if (useMic) {
+          keepScreenOn(s)
           s.lastAudio = performance.now()
           try {
             const node = s.node = new AudioWorkletNode(s.ctx,'pcm',{channelCount:1,channelCountMode:'explicit'})

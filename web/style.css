@@ -78,6 +78,7 @@ article,#partial {padding:20px;border-radius:20px;background:white;margin:0 0 10
 .choose button {font-size:.93rem;min-height:44px;padding:8px 12px}
 .choose button[aria-pressed=true] {background:var(--mint);border-color:#b1dacf;color:var(--teal)}
 .tip {margin:14px 4px}
+.archived {content-visibility:auto;contain-intrinsic-size:auto 155px}
 @media (max-width:700px) {
   header {height:64px;gap:8px}
   .brand {font-size:1.18rem;gap:6px}

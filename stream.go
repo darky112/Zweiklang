@@ -166,8 +166,8 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	c := newConversation(spec.pair)
 	done := make(chan result, 4)
 	go c.worker(ctx, mt, done)
-	if mode == "table" {
-		// Different tracks can finish together. Results update their own card.
+	if mode == "table" || mode == "live" {
+		// Rapid turns can finish together. Results update their own card.
 		go c.worker(ctx, mt, done)
 		go c.worker(ctx, mt, done)
 	}
@@ -215,14 +215,10 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 				m, err = c.choose(cmd.ID, cmd.Lang)
 			}
 		case res := <-done:
-			if res.err != nil || res.text == "" {
-				fail("Übersetzungsdienst nicht erreichbar. Bitte neu starten.")
-				return
-			}
 			m = c.complete(res)
 		}
 		if err != nil {
-			fail("Zu viele Beiträge. Bitte neu starten.")
+			fail("Ein Textabschnitt war zu groß. Bitte neu starten.")
 			return
 		}
 		if !send(m) {
