@@ -1,0 +1,219 @@
+{{define "csrf"}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
+{{define "confirm"}}<label>Dein Admin-Passwort<input type="password" name="confirm" autocomplete="current-password" maxlength="512" required></label>{{end}}
+{{define "password"}}<label>Neues Passwort<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="512" placeholder="Mindestens 12 Zeichen" required></label>{{end}}
+{{define "deep"}}{{if .DeepReady}}<span class="tag good">Hinterlegt</span>{{else}}<span class="tag warm">Fehlt</span>{{end}}{{end}}
+{{define "google"}}{{if .GoogleReady}}<span class="tag good">Hinterlegt</span>{{else}}<span class="tag warm">Fehlt</span>{{end}}{{end}}
+{{define "chart"}}
+<section class="panel">
+ <div class="section-title"><h2>Letzte 7 Tage</h2><strong>{{duration .Week}}</strong></div>
+ <div class="bars">{{range .Days}}<div><span>{{.Label}}</span><progress max="100" value="{{.Percent}}" aria-label="Nutzung {{.Label}}"></progress><b>{{duration .Seconds}}</b></div>{{end}}</div>
+ <small>Gesprächszeit in 5-Sekunden-Schritten, inklusive Demo. Tageswechsel um 00:00 UTC.</small>
+</section>
+{{end}}
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f6f1">
+<title>Verwaltung · Zweiklang</title>
+<link rel="stylesheet" href="/web/style.css">
+<link rel="stylesheet" href="/web/admin.css">
+</head>
+<body>
+<header>
+ <a href="/" class="brand"><svg viewBox="0 0 42 38" width="36" height="34" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"><path d="M4 16v7m8-14v19m9-24v30m9-22v14"/><path stroke="#e77a52" d="M38 16v6"/></g></svg>Zweiklang</a>
+ <span class="tag good">Admin</span>
+ <form method="post" action="/logout" id="logout"><button class="link">Abmelden</button></form>
+</header>
+<div class="layout">
+<aside>
+ <a class="back" href="/">← Zur App</a>
+ <nav aria-label="Administration">
+  <a href="/admin" {{if eq .Page "overview"}}aria-current="page"{{end}}>Übersicht</a>
+  <a href="/admin?view=users" {{if eq .Page "users"}}aria-current="page"{{end}}>Benutzer</a>
+  <a href="/admin?view=sessions" {{if eq .Page "sessions"}}aria-current="page"{{end}}>Sitzungen</a>
+  <a href="/admin?view=services" {{if eq .Page "services"}}aria-current="page"{{end}}>API-Zugänge</a>
+  <a href="/admin?view=settings" {{if eq .Page "settings"}}aria-current="page"{{end}}>Betrieb</a>
+  <a href="/admin?view=usage" {{if eq .Page "usage"}}aria-current="page"{{end}}>Nutzung</a>
+ </nav>
+ <div class="identity"><small>Angemeldet als</small><strong>{{.Name}}</strong></div>
+</aside>
+<main>
+{{if .Problem}}<p class="error" role="alert">{{.Problem}}</p>{{end}}
+{{if .Notice}}<p class="success" role="status">{{.Notice}}</p>{{end}}
+{{if eq .Page "overview"}}
+ <div class="title"><h1>Übersicht</h1><a class="link" href="/admin">Aktualisieren</a></div>
+ <section class="banner">
+  <div><small>Betriebsmodus</small><h2>{{.ModeLabel}}{{if .Paused}} · Wartung{{end}}</h2>
+  <p>{{if .Paused}}Neue Aufnahmen sind gesperrt.{{else if eq .Mode "demo"}}Beispielsätze ohne Cloud-Verarbeitung.{{else if eq .Mode "table"}}Experimentelle Stimmtrennung mit vier Kanälen.{{else}}Ein Audiokanal ohne Stimmtrennung.{{end}}</p></div>
+  <a href="/admin?view=settings">Einstellungen →</a>
+ </section>
+ <div class="stats">
+  <a href="/admin?view=users"><small>Freigeschaltet</small><b>{{.Enabled}} / {{len .Users}}</b><span>Konten</span></a>
+  <a href="/admin?view=sessions"><small>Aufnahmen</small><b>{{.Active}}</b><span>{{len .Sessions}} {{if eq (len .Sessions) 1}}Sitzung{{else}}Sitzungen{{end}}</span></a>
+  <a href="/admin?view=usage"><small>Heute</small><b>{{duration .Today}}</b><span>Gesprächszeit</span></a>
+ </div>
+ <div class="split">
+  <section class="panel"><h2>Dienste</h2>
+   <div class="line"><strong>Deepgram</strong>{{template "deep" .}}</div>
+   <div class="line"><strong>Google Cloud</strong>{{template "google" .}}</div>
+   <div class="line"><strong>Stimmtrennung</strong>{{if .Socket}}<span class="tag good">Socket vorhanden</span>{{else}}<span class="tag">Kein Socket</span>{{end}}</div>
+   <a class="link" href="/admin?view=services">Zugänge verwalten →</a>
+  </section>
+  {{template "chart" .}}
+ </div>
+{{else if eq .Page "users"}}
+ <div class="title"><h1>Benutzer</h1><span>{{len .Users}} {{if eq (len .Users) 1}}Konto{{else}}Konten{{end}}</span></div>
+ <details class="panel add" {{if .Problem}}open{{end}}><summary>＋ Benutzer anlegen</summary>
+  <form method="post" id="create-user">{{template "csrf" .CSRF}}
+   <label>Benutzername<input name="name" autocomplete="off" maxlength="80" required></label>
+   {{template "password"}}<small>Neue Konten erhalten Benutzerrechte. Du kannst sie anschließend zum Admin machen.</small>
+   <button class="primary" name="action" value="create">Konto anlegen</button>
+  </form>
+ </details>
+ {{range .Users}}
+ <details class="panel user">
+  <summary><strong>{{.Name}}</strong>{{if .Current}} <small>(du)</small>{{end}} <span class="tag">{{if .Admin}}Admin{{else}}Benutzer{{end}}</span> {{if .Disabled}}<span class="tag warm">Gesperrt</span>{{else if .Streaming}}<span class="tag good">Nimmt auf</span>{{end}}</summary>
+  <p>{{.Sessions}} {{if eq .Sessions 1}}Sitzung{{else}}Sitzungen{{end}} · Heute {{duration .Used}} · 7 Tage {{duration .Week}}</p>
+  <form method="post">{{template "csrf" $.CSRF}}<input type="hidden" name="id" value="{{.ID}}">
+   <div class="fields"><label>Benutzername<input name="name" value="{{.Name}}" maxlength="80" required></label>
+   <label>Tageslimit in Minuten<input type="number" min="0" max="1440" name="limit" value="{{.Limit}}" required></label></div>
+   <small>0 übernimmt das Standardlimit von {{$.Daily}} min. Speichern beendet eine laufende Aufnahme dieses Kontos.</small>
+   <button name="action" value="edit">Konto speichern</button>
+  </form>
+  <form method="post" class="inline">{{template "csrf" $.CSRF}}<input type="hidden" name="id" value="{{.ID}}">
+   {{if not .Current}}<input type="hidden" name="disabled" value="{{if .Disabled}}0{{else}}1{{end}}">
+    <button name="action" value="lock">{{if .Disabled}}Freischalten{{else}}Konto sperren{{end}}</button>{{end}}
+   {{if .Sessions}}<button name="action" value="revoke">Überall abmelden</button>{{end}}
+  </form>
+  <details><summary>Passwort ändern</summary>
+   <form method="post">{{template "csrf" $.CSRF}}<input type="hidden" name="id" value="{{.ID}}">
+    {{template "password"}}{{template "confirm"}}<small>Die Änderung beendet alle Sitzungen dieses Kontos.</small>
+    <button name="action" value="password">Passwort setzen</button>
+   </form>
+  </details>
+  {{if not .Current}}
+  <details><summary>Rolle ändern</summary>
+   <form method="post">{{template "csrf" $.CSRF}}<input type="hidden" name="id" value="{{.ID}}">
+    <input type="hidden" name="admin" value="{{if .Admin}}0{{else}}1{{end}}">
+    <small>Admins können alle Konten und Zugänge verwalten. Eine Rollenänderung erfordert eine neue Anmeldung.</small>
+    {{template "confirm"}}<button name="action" value="role">{{if .Admin}}Adminrechte entziehen{{else}}Zum Admin machen{{end}}</button>
+   </form>
+  </details>
+  <details><summary class="warn">Konto löschen</summary>
+   <form method="post">{{template "csrf" $.CSRF}}<input type="hidden" name="id" value="{{.ID}}">
+    <small>Konto, Sitzungen und Nutzungszähler werden dauerhaft gelöscht.</small>
+    <label>Zum Bestätigen „{{.Name}}“ eingeben<input name="name" required autocomplete="off"></label>
+    {{template "confirm"}}<button class="danger" name="action" value="delete">Dauerhaft löschen</button>
+   </form>
+  </details>
+  {{end}}
+ </details>
+ {{end}}
+{{else if eq .Page "sessions"}}
+ <div class="title"><h1>Sitzungen</h1><a href="/admin?view=sessions">Aktualisieren</a></div>
+ <section class="panel">
+  <h2>Aufnahmen · {{.Active}}</h2>
+  {{if .Active}}
+   {{range .Users}}{{if .Streaming}}<form method="post" class="line">{{template "csrf" $.CSRF}}
+    <input type="hidden" name="id" value="{{.ID}}"><strong>{{.Name}}</strong><button name="action" value="stop">Stoppen</button>
+   </form>{{end}}{{end}}
+   <form method="post">{{template "csrf" .CSRF}}<button class="danger" name="action" value="stop-all">Alle Aufnahmen stoppen</button></form>
+  {{else}}<p>Zurzeit läuft keine Aufnahme.</p>{{end}}
+ </section>
+ <section class="panel"><h2>Angemeldet · {{len .Sessions}}</h2>
+  {{range .Sessions}}<form method="post" class="line">{{template "csrf" $.CSRF}}
+   <input type="hidden" name="session" value="{{.ID}}">
+   <div><strong>{{.Name}}</strong> {{if .Current}}<span class="tag good">Dieses Gerät</span>{{end}}{{if .Streaming}} <span class="tag warm">Aufnahme</span>{{end}}
+    <small>Gültig bis {{.Expires}} UTC</small></div>
+   <button name="action" value="session">Abmelden</button>
+  </form>{{end}}
+ </section>
+
+{{else if eq .Page "services"}}
+ <h1>API-Zugänge</h1>
+ <p class="introtext">Neue Schlüssel werden verschlüsselt auf diesem Server gespeichert. Gespeicherte Schlüssel werden nicht angezeigt. Verbindungstests können Kosten verursachen.</p>
+ {{if not .HTTPS}}<p class="hint">Lokale Demo. Für den VPS die Zugänge direkt auf der HTTPS-Seite des Servers einrichten.</p>{{end}}
+ <section class="panel">
+  <div class="section-title"><h2>Deepgram</h2>{{template "deep" .}}</div>
+  <p>Nova-3 Multilingual · EU · Modelltraining abgewählt</p>
+  <small>Quelle · {{.DeepSource}}</small>
+  {{if .DeepReady}}<form method="post">{{template "csrf" .CSRF}}<button name="action" value="test-deepgram">EU-Verbindung testen</button>
+   <small>Öffnet eine Verbindung ohne Mikrofon oder Audio.</small></form>{{end}}
+  <details {{if not .DeepReady}}open{{end}}><summary>Schlüssel {{if .DeepReady}}ersetzen{{else}}hinterlegen{{end}}</summary>
+   <form method="post" id="deepgram">{{template "csrf" .CSRF}}
+    <input type="hidden" name="provider" value="deepgram"><input type="hidden" name="operation" value="replace">
+    <label>Neuer API-Schlüssel<input type="password" name="key" autocomplete="new-password" maxlength="512" required></label>
+    {{template "confirm"}}<button class="primary" name="action" value="secret">Deepgram speichern</button>
+   </form>
+  </details>
+  {{if or .DeepReady (eq .DeepSource "Deaktiviert")}}<details><summary>Zugriff verwalten</summary><form method="post">
+   {{template "csrf" .CSRF}}<input type="hidden" name="provider" value="deepgram">{{template "operations"}} </form></details>{{end}}
+ </section>
+ <section class="panel">
+  <div class="section-title"><h2>Google Cloud</h2>{{template "google" .}}</div>
+  <p>Translation v3 · NMT · europe-west1</p>
+  <small>Quelle · {{.GoogleSource}}{{if .Project}} · Projekt {{.Project}}{{end}}</small>
+  {{if .GoogleReady}}<form method="post">{{template "csrf" .CSRF}}<button name="action" value="test-google">Übersetzung testen</button>
+   <small>Sendet ausschließlich „Guten Tag“ an Google Cloud in der EU.</small></form>{{end}}
+  <details {{if not .GoogleReady}}open{{end}}><summary>Dienstkonto {{if .GoogleReady}}ersetzen{{else}}hinterlegen{{end}}</summary>
+   <form method="post" enctype="multipart/form-data" id="google">{{template "csrf" .CSRF}}
+    <input type="hidden" name="provider" value="google"><input type="hidden" name="operation" value="replace">
+    <label>Google-Projekt-ID<input name="project" value="{{.Project}}" maxlength="63" required autocomplete="off"></label>
+    <label>JSON-Datei des Dienstkontos<input type="file" name="json" accept=".json,application/json" required></label>
+    {{template "confirm"}}<button class="primary" name="action" value="secret">Google speichern</button>
+   </form>
+  </details>
+  {{if or .GoogleReady (eq .GoogleSource "Deaktiviert")}}<details><summary>Zugriff verwalten</summary><form method="post">
+   {{template "csrf" .CSRF}}<input type="hidden" name="provider" value="google">{{template "operations"}} </form></details>{{end}}
+ </section>
+ <section class="panel"><div class="section-title"><h2>Stimmtrennung</h2>{{if .Socket}}<span class="tag good">Socket vorhanden</span>{{else}}<span class="tag">Kein Socket</span>{{end}}</div>
+ <p>Der lokale Dienst wird auf dem VPS eingerichtet. Ein vorhandener Socket bestätigt noch keine erfolgreiche Trennung. Der Hugging-Face-Token wird nur beim Modelldownload im Terminal benötigt.</p></section>
+{{else if eq .Page "settings"}}
+ <h1>Betrieb</h1>
+ <section class="panel">
+  <h2>Gespräche und Limits</h2>
+  <form method="post" id="settings">{{template "csrf" .CSRF}}
+   <label>Modus<select name="mode">
+    <option value="demo" {{if eq .Mode "demo"}}selected{{end}}>Demo · Beispielsätze</option>
+    <option value="live" {{if eq .Mode "live"}}selected{{end}}>Live · Einzelmodus</option>
+    <option value="table" {{if eq .Mode "table"}}selected{{end}}>Tischmodus · experimentell</option>
+   </select></label>
+   <small>Beide Live-Modi benötigen HTTPS und beide API-Zugänge. Der Tischmodus benötigt zusätzlich den lokalen Trenndienst. Vier Audiokanäle können höhere Kosten verursachen.</small>
+   <label>Sprachpaar beim Start<select name="order">
+    <option value="de-ru" {{if not .Reversed}}selected{{end}}>Deutsch ↔ Russisch</option>
+    <option value="ru-de" {{if .Reversed}}selected{{end}}>Russisch ↔ Deutsch</option>
+   </select></label>
+   <div class="fields">
+    <label>Minuten pro Gespräch<input type="number" min="1" max="120" name="minutes" value="{{.Minutes}}" required></label>
+    <label>Minuten pro Tag und Konto<input type="number" min="1" max="1440" name="daily" value="{{.Daily}}" required></label>
+   </div>
+   <label class="switch"><input type="checkbox" name="paused" {{if .Paused}}checked{{end}}>Wartungsmodus</label>
+   <small>Beendet alle Aufnahmen und verhindert neue Starts. Die Anmeldung und der Adminbereich bleiben verfügbar.</small>
+   <button class="primary" name="action" value="settings">Einstellungen speichern</button>
+  </form>
+ </section>
+ <section class="panel"><h2>Server</h2><p>{{.Origin}}</p>
+  <small>Adresse und HTTPS werden am Server eingerichtet. Die EU-Endpunkte sind fest vorgegeben. Anmeldung für 12 Stunden, keine öffentliche Registrierung.</small>
+ </section>
+{{else if eq .Page "usage"}}
+ <h1>Nutzung</h1>
+ {{template "chart" .}}
+ <section class="panel"><h2>Zeit pro Konto</h2>
+ {{range .Users}}<div class="line"><strong>{{.Name}}</strong><div><b>{{duration .Used}} heute</b><small>{{duration .Week}} in 7 Tagen · {{if .Limit}}{{.Limit}}{{else}}{{$.Daily}}{{end}} min/Tag</small></div></div>{{end}}
+ <small>Die Zeiten enthalten keine Anbieterpreise. Im Tischmodus kann eine Gesprächsminute vier Audiominuten entsprechen.</small></section>
+ <section class="panel"><h2>Letzte Änderungen</h2>
+ {{range .Changes}}<div class="line"><div><strong>{{.Action}}</strong>{{if .Target}} · {{.Target}}{{end}}<small>{{.Actor}}</small></div><small>{{.At}} UTC</small></div>{{else}}<p>Noch keine Änderungen über den Adminbereich.</p>{{end}}
+ </section>
+{{end}}
+</main>
+</div>
+</body>
+</html>
+{{define "operations"}}
+ <input type="hidden" name="action" value="secret">
+ <small>Beide Aktionen entfernen den im Adminbereich gespeicherten Schlüssel. Die Servervorgabe liest die Umgebung neu ein. Beim Anbieter bleiben Schlüssel gültig. Zum Deaktivieren zuerst in die Demo wechseln.</small>
+ {{template "confirm"}}<button name="operation" value="environment">Servervorgabe verwenden</button>
+ <button class="danger" name="operation" value="disable">Zugang deaktivieren</button>
+{{end}}

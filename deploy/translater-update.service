@@ -1,0 +1,15 @@
+[Unit]
+Description=Zweiklang aus privatem GitHub-Repository aktualisieren
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/translater-update
+TimeoutStartSec=60min
+UMask=0077
+Nice=10
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
+LimitCORE=0

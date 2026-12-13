@@ -1,0 +1,11 @@
+[Unit]
+Description=Zweiklang auf neue GitHub-Version prüfen
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=3min
+AccuracySec=15s
+Unit=translater-update.service
+
+[Install]
+WantedBy=timers.target

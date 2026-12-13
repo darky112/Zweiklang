@@ -1,0 +1,160 @@
+# Zweiklang · Live-Dolmetscher
+
+Eine mobile Webseite für drei bis vier Personen an einem Tisch und ein gemeinsames iPhone. Der Go-Prozess liefert HTML, CSS, JS und AudioWorklet aus und verbindet sich im Live-Betrieb mit zwei externen KI-Diensten. Nur **Deutsch ↔ Russisch** ist freigeschaltet. Für den ersten Test ist kein Cloudkonto erforderlich.
+
+**Für zwei bis drei gleichzeitige Stimmen ist der experimentelle Tischmodus (`MODE=table`) vorgesehen.** Er verarbeitet eine einzige Monoaufnahme vom iPhone auf dem eigenen Ubuntu-Server. Die Modellqualität und die Verzögerung am echten Tisch sind noch offen. [Installation, Hardwaretest und Abnahmekriterien](separator/README.md)
+
+## In der lokalen Demo starten
+
+Go ab 1.26.0 und ein Terminal genügen. Beim ersten Build lädt Go die Module aus `go.sum`. Im Repo ausführen, unter Windows mit PowerShell oder unter Linux.
+
+```sh
+go run . add-user tisch
+go run . make-admin tisch
+go run .
+```
+
+Ein eigenes Passwort mit mindestens zwölf Zeichen zweimal verdeckt eingeben. Es gibt kein mitgeliefertes Konto und keine Registrierung im Browser. Beide Aufrufe verwenden dieselbe Datei `translater.db` im Arbeitsverzeichnis. Für private Daten einen Speicherort außerhalb synchronisierter Ordner wählen und `DB_PATH` vor beiden Aufrufen setzen. Wenn `go run` im Terminal keine verdeckte Eingabe unterstützt, zuerst `go build -o translater .` ausführen (unter Windows `translater.exe`) und die Binärdatei direkt aufrufen.
+
+1. Auf dem **gleichen Rechner** in aktuellem Chrome [http://localhost:8080](http://localhost:8080) öffnen. Die lokale Demo leitet den Aufruf von `http://127.0.0.1:8080/` automatisch auf diese Adresse weiter. Secure-Cookies bleiben auch lokal aktiviert. Diese HTTP-Ausnahme gilt in der Konfiguration nur für die lokale Demo. Für Safari auf dem iPhone die HTTPS-Adresse über Caddy verwenden.
+2. Anmelden, Sprachen ggf. tauschen und **Live-Übersetzung starten** antippen. Ohne Häkchen läuft die Demo ohne Mikrofon. Das Häkchen „Mikrofon testen“ prüft Freigabe und PCM-Übertragung zum eigenen Go-Server. Er verwirft den Ton, die Sätze bleiben simuliert. Die Demo sendet nichts an KI-Anbieter.
+3. Der erste Beispielsatz wird schrittweise sichtbar. Nach etwa fünf Sekunden erscheinen drei gleichzeitige, simulierte Stimmen A–C. Später fragt ein Beitrag nach der Sprache. Über **Deutsch** oder **Russisch** unter dem Beitrag die Sprache des Originals wählen. Die Demo kennt nur feste Satzpaare. Eine absichtlich falsche Zuordnung kann denselben Text als Ziel ergeben.
+4. **Pause** beendet Mikrofon und Stream. **Fortsetzen** öffnet einen neuen Stream. **Stopp** gibt die Sprachwahl wieder frei. Bereits gelesene Beiträge bleiben im Tab. **Leeren** entfernt die sichtbare Historie. Korrekturen sind nur im laufenden Stream möglich. Ein neuer Demostream beginnt wieder beim ersten Satz.
+5. Beim Abmelden wird die Sitzung widerrufen. Den Server mit Strg+C beenden.
+
+## Administration
+
+Nach der Anmeldung führt **Admin** neben der Überschrift zum [lokalen Adminbereich](http://localhost:8080/admin). Auf dem VPS gilt derselbe Pfad `/admin` unter der HTTPS-Adresse des Servers. Die Verwaltungsseiten benötigen kein JavaScript. Konten ohne Adminrechte erhalten keinen Zugriff, auch bei direktem Aufruf.
+
+Für ein bestehendes Windows-Konto den bisherigen Prozess mit Strg+C beenden und im selben Projektordner einmalig die folgenden Befehle ausführen. `tisch` durch den eigenen Benutzernamen ersetzen. Beim ersten Start nach dem Update erweitert die App bestehende SQLite-Tabellen. Vor dem Update eine Sicherung der geschlossenen Datenbank anlegen.
+
+```powershell
+.\translater.exe make-admin tisch
+.\translater.exe
+```
+
+`make-admin` ist ein lokaler Verwaltungsbefehl. Er schaltet das benannte Konto frei, erteilt Adminrechte und widerruft dessen bisherige Sitzungen. Anschließend erneut anmelden. Vorhandene Konten erhalten beim Update keine automatischen Adminrechte. Für einen vergessenen Zugang kann der Serverbetreiber lokal ein neues Konto anlegen, es per CLI zum Admin machen und das alte Passwort in der Verwaltung zurücksetzen.
+
+| Bereich | Aufgaben |
+|---|---|
+| Übersicht | Betriebsmodus, verfügbare Konten, Sitzungen, Aufnahmen, Tagesverbrauch und Dienste prüfen |
+| Benutzer | Anlegen, umbenennen, sperren, freigeben, löschen, Passwort setzen, Rollen und individuelle Tageslimits ändern. 0 übernimmt das Standardlimit. Das eigene Konto kann sich weder sperren noch löschen oder herabstufen. |
+| Sitzungen | Einzelne Sitzungen widerrufen oder laufende Aufnahmen sofort beenden. Im Benutzerbereich lässt sich ein Konto auf allen Geräten abmelden. |
+| API-Zugänge | Deepgram-Schlüssel sowie Google-Projekt und Dienstkonto-JSON (bis 64 KiB) eintragen, ersetzen, testen oder deaktivieren. „Hinterlegt“ bestätigt die lokale Prüfung. Externe Tests laufen nur auf Knopfdruck, können Kosten verursachen und überprüfen keine echte Gesprächsqualität. |
+| Betrieb | Demo, Live oder Tischmodus wählen, Sprachreihenfolge und Minutenlimits setzen oder Wartungsmodus aktivieren. Wartung stoppt Aufnahmen und blockiert neue Starts. Die Anmeldung bleibt möglich. |
+| Nutzung | Gesprächszeit pro Konto, die letzten sieben UTC-Tage und die letzten 20 Verwaltungsänderungen einsehen. |
+
+Für Rollenwechsel, Passwortänderungen, Löschen und Änderungen der API-Zugänge wird das eigene Admin-Passwort erneut verlangt. Sperren, Rollen- und Passwortwechsel beenden die betreffenden Sitzungen. Vor Wechsel von Betriebsmodus oder Zugangsdaten laufende Aufnahmen stoppen. Bereits geöffnete Seiten nach einem Betriebswechsel neu laden. Die WebSocket-Prüfung weist veraltete Modi zurück. Die Web-App sendet weder gespeicherte API-Schlüssel noch den privaten Google-Schlüssel an den Browser zurück.
+
+### Speicherorte und Vorrang
+
+* Für die lokale Demo werden keine Dienstschlüssel benötigt. Echte Zugänge direkt auf der HTTPS-Seite des VPS eintragen. Im Adminbereich hinterlegte Zugangsdaten werden mit AES-256-GCM in SQLite verschlüsselt. Die Datei mit dem zufälligen 32-Byte-Schlüssel entsteht erst beim ersten Speichern. Der Pfad ist über `VAULT_KEY_FILE` konfigurierbar. Die systemd-Vorlage verwendet mit `.env.example` den Pfad `/var/lib/translater/vault.key`. Ohne Vorgabe nutzt Windows `%LOCALAPPDATA%\zweiklang\vault.key`, Linux das Benutzer-Konfigurationsverzeichnis unter `zweiklang/vault.key`.
+* Datenbank und Schlüsseldatei getrennt und zugriffsgeschützt sichern. Ohne die passende Datei kann der Server verschlüsselte Zugänge nicht mehr lesen und bricht den Start ab. Die Verschlüsselung schützt eine isolierte Datenbankkopie. Wer den gesamten Server kontrolliert, kann auch auf die Datei zugreifen.
+* Nach dem Speichern im Bereich Betrieb haben diese Einstellungen Vorrang vor `MODE`, `STREAM_MINUTES` und `DAILY_MINUTES`. Unter API-Zugänge übersteuert jeder Dienst einzeln die Servervorgabe. „Zugang deaktivieren“ löscht den gespeicherten Wert und blockiert einen Rückgriff auf Umgebungsvariablen. „Servervorgabe verwenden“ entfernt die Web-Einstellung und liest die Prozessumgebung. Zum vollständigen Widerruf beim Anbieter den ursprünglichen Schlüssel dort sperren. Änderungen an der systemd-Umgebungsdatei erfordern einen Dienstneustart.
+* Betriebssystem, DNS, HTTPS, Datenbankpfad, Verschlüsselungsschlüssel und der einmalige Modelldownload bleiben auf dem Server. Die EU-Endpunkte sind fest eingebaut. Die Adminseite prüft für den Trenndienst nur, ob der Unix-Socket vorhanden ist.
+
+## Ubuntu-VPS hinter Caddy
+
+Für einen frischen Server mit privatem GitHub-Repo gibt es die [Einrichtung mit automatischen Updates und Rollback](deploy/README.md). Wer diesen Weg wählt, überspringt die manuelle Installation unten und macht nach dem Demo-Test bei [Zugänge für Tischmodus und Einzelmodus](#zugänge-für-tischmodus-und-einzelmodus) weiter.
+
+Anleitung für einen eigenen Ubuntu-Server mit systemd, aktueller [Go-Installation](https://go.dev/doc/install) und [Caddy 2 aus dem offiziellen Paket](https://caddyserver.com/docs/install#debian-ubuntu-raspbian). DNS der eigenen Domain auf den VPS legen. TCP 80/443 für Caddy erreichbar machen. Port 8080 bleibt lokal. Kein Tunnel. Die Beispiele setzen eine Erstinstallation voraus.
+
+### Bauen und Konto anlegen
+
+```sh
+go version
+go test ./...
+go vet ./...
+CGO_ENABLED=0 go build -trimpath -o translater .
+sudo useradd --system --user-group --home-dir /var/lib/translater --shell /usr/sbin/nologin translater
+sudo install -o root -g root -m 0755 translater /usr/local/bin/translater
+sudo install -d -o translater -g translater -m 0700 /var/lib/translater
+sudo install -d -o root -g translater -m 0750 /etc/translater
+sudo install -o root -g root -m 0600 .env.example /etc/translater/translater.env
+sudoedit /etc/translater/translater.env
+sudo -u translater env DB_PATH=/var/lib/translater/translater.db /usr/local/bin/translater add-user tisch
+sudo -u translater env DB_PATH=/var/lib/translater/translater.db /usr/local/bin/translater make-admin tisch
+```
+
+`ORIGIN` auf die genaue Adresse wie `https://dolmetscher.example.org` ohne abschließenden Schrägstrich setzen. Zunächst `MODE=demo` lassen. Die Anwendung liest die Prozessumgebung. Nur systemd lädt die angegebene Umgebungsdatei automatisch. Bei abweichendem DB-Pfad auch den CLI-Aufruf und die Schreibrechte des Dienstes anpassen. Weitere Konten im Bereich Benutzer anlegen.
+
+### Dienst und HTTPS
+
+```sh
+sudo install -m 0644 translater.service /etc/systemd/system/translater.service
+sudo systemd-analyze verify /etc/systemd/system/translater.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now translater
+sudo systemctl status translater
+sudoedit /etc/caddy/Caddyfile
+```
+
+Die [Caddyfile](Caddyfile) als Vorlage benutzen und die Beispieldomain ersetzen. Auf einem gemeinsam genutzten Caddy bestehende Sites erhalten und den globalen Log-Block passend zusammenführen. Er unterdrückt HTTP-Zugriffs- und Fehlerlogs für alle Sites. Keine Debug-, Body- oder Header-Protokollierung zuschalten. Caddy reicht den Host und [WebSocket-Upgrades](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) an `127.0.0.1:8080` weiter.
+
+```sh
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+curl -I https://dolmetscher.example.org/
+```
+
+Bei HTTP 403 Host, Protokoll und `ORIGIN` abgleichen. Nach Änderungen an Code oder eingebetteten Dateien erneut bauen, die Binärdatei installieren und den Dienst neu starten. Ein Neustart unterbricht laufende Gespräche.
+
+### Zugänge für Tischmodus und Einzelmodus
+
+Am einfachsten beide Zugänge unter **Admin → API-Zugänge** auf dem VPS speichern und testen. Danach unter **Betrieb** den gewünschten Modus wählen. Die folgenden Umgebungsvariablen sind die alternative Einrichtung bei einer neuen Installation ohne gespeicherte Admin-Einstellungen.
+
+Erst nach erfolgreichem Demo-Test und mit eigenen Dienstkonten. Vor dem ersten Start alle am Tisch über die externe Verarbeitung informieren. Die App zeigt den Hinweis vor jeder Aufnahme an. Konto, Region, Kosten und Datenverarbeitungsbedingungen der Anbieter vor dem Einsatz prüfen.
+
+* `DEEPGRAM_API_KEY` nur in die geschützte Umgebungsdatei eintragen. Das Konto muss EU-Streaming mit Nova-3 Multilingual unterstützen. Der Adapter nutzt fest `wss://api.eu.deepgram.com/v1/listen`, `mip_opt_out=true`, `model=nova-3`, `language=multi`, zweimal `language_hint`, `interim_results=true`, `endpointing=300` und `diarize_model=v1`. Die [Sprachhinweise](https://developers.deepgram.com/docs/nova-3-language-prompting) sind keine Einschränkung auf genau diese Sprachen. Siehe [EU-Verarbeitung und Opt-out](https://developers.deepgram.com/trust-security/your-data) und [Sprechererkennung](https://developers.deepgram.com/docs/diarization).
+* Im Google-Projekt Cloud Translation API v3 und Abrechnung aktivieren. Dem Dienstkonto Zugriff auf das allgemeine Modell geben, z. B. über `roles/cloudtranslate.user`. `GOOGLE_PROJECT_ID` eintragen. Die Service-Account-JSON mit privatem RSA-Schlüssel im PKCS#8-Format außerhalb des Repos unter `/etc/translater/google.json` ablegen, Eigentümer `root:translater` und Modus `0640`. `GOOGLE_APPLICATION_CREDENTIALS` zeigt auf diese Datei. Die Implementierung unterstützt explizit diesen Dateityp. OAuth-Token holt sie ohne Gesprächsinhalte von `oauth2.googleapis.com/token`. Text geht nur an `translate-eu.googleapis.com` mit `locations/europe-west1`, `models/general/nmt` und `text/plain`. Siehe [EU-Endpunkt und Location](https://docs.cloud.google.com/translate/docs/advanced/endpoints) sowie [translateText und NMT](https://docs.cloud.google.com/translate/docs/reference/rest/v3/projects.locations/translateText).
+* Für den Tisch [Stimmtrennung einrichten](separator/README.md), `MODE=table` setzen und `sudo systemctl restart translater` ausführen. Zum isolierten Test der beiden Cloud-Dienste gibt es weiterhin `MODE=live` für einen einzelnen Audiokanal ohne Stimmtrennung. Im Tischmodus gehen vier getrennte Kanäle mit 16 kHz und `multichannel=true` an Deepgram. Die lokale Trennung ersetzt dann `diarize_model=v1`. Das kann die Kosten erhöhen. Kein automatischer Wechsel auf Einzelmodus, globale Sprachdienste oder Demo.
+
+## Ablauf und Grenzen
+
+* Der Browser fordert das Mikrofon erst per Startgeste an. Er verwendet die Abtastrate des `AudioContext` nach der Browser-Audioverarbeitung. Der Worklet-Eingang wird auf Mono gemischt. Jede binäre Nachricht enthält genau 20 ms PCM16 Little Endian, also `2 × sampleRate / 50` Bytes. 44,1 kHz ergeben 1764 Bytes. Erlaubt sind 8–96 kHz in durch 50 teilbaren Schritten. Der Server prüft Länge und Rate und übergibt die gleiche Rate an Deepgram. Der Browser schickt erst nach der Bereitschaftsmeldung Ton.
+* `Transcriber` und `Translator` sind in [conversation.go](conversation.go) definiert. Ein stabiler Abschnitt entspricht `is_final` und kann kürzer als ein Satz sein. Vorläufige Texte lösen keine Übersetzung aus. Der Startzeitpunkt im Monokanal identifiziert den Abschnitt pro Verbindung. Späte stabile Abschnitte werden an der passenden Stelle einsortiert. Dieselbe Startposition wird nur einmal angenommen. Ein Worker übersetzt seriell. Bei einer manuellen Korrektur wird nur die neu gewählte Richtung zusätzlich übersetzt, danach gilt das Ergebnis aus dem Arbeitsspeicher. Unklare, gemischte oder fremde Sprachangaben erfordern die Knöpfe am Beitrag. Sprachkorrektur ändert die Übersetzungsrichtung, der Ton wird nicht erneut ausgewertet.
+* Im Einzelmodus erscheint ein Buchstabe nur bei einheitlicher Deepgram-Sprecher-ID für alle Wörter des Abschnitts. Im Tischmodus vergibt der lokale Trenndienst die Spuren A–D. Die Abschnitts-ID berücksichtigt zusätzlich zum Zeitstempel die Spur. Drei Übersetzungen können parallel laufen. Sprecherzuordnungen gelten nur im aktuellen Stream und können falsch sein. Die Demo simuliert die Spuren mit festen Beispielen.
+* Pro Konto ein Stream. Standardmäßig `STREAM_MINUTES=30` (1–120) pro Verbindung und `DAILY_MINUTES=120` (1–1440) pro UTC-Tag. Die SQLite-Zählung reserviert je angefangene fünf Sekunden Verbindungszeit inklusive Demo und Aufbau. Sie ist keine Anbieterabrechnung. Abbruch auch bei fehlerhaften Frames, Überlast, mehr als 2000 Abschnitten oder Übersetzungs-Timeout (7 s). Ein Ausfall wird bei Close, Offline-Ereignis oder fehlenden Lebenszeichen erkannt. Das kann bei stillem Verbindungsverlust mehrere Sekunden dauern. Bereits ans Netz übergebene Frames lassen sich nicht zurückholen.
+* Pause, Stopp, Tabwechsel oder Ausfall verwerfen offene Ergebnisse, schließen die Verbindung und beenden die Tonspur. Kein automatischer Wiederanlauf. Nach Unterbrechungen erneut starten und ggf. in den Website-Einstellungen von Safari das Mikrofon erlauben. Die Seite im Vordergrund lassen.
+* SQLite enthält Konten, Salt/Argon2id-Hash (64 MiB, 3 Iterationen, 2 Threads), Sitzungsdigests, Tageszähler, Einstellungen, verschlüsselte Dienstzugänge und bis zu 200 Verwaltungsänderungen mit Zeit, Aktionsart und Konto-IDs. Keine Audiodaten oder Transkripte. Sitzungen laufen nach 12 Stunden ab und lassen sich im Adminbereich widerrufen. Laufende Streams prüfen die Sitzung alle zwei Sekunden. Cookies verwenden `__Host-`, Secure, HttpOnly und SameSite=Strict. Login-Limit pro Prozess und Minutenfenster 5 Versuche pro Name, insgesamt 20, bis zu zwei parallele Login-Hashes. Kein öffentlicher Registrierungsweg.
+* Die Anwendung protokolliert weder Gesprächsinhalte noch Schlüssel. Audio wird nur kurz gepuffert. Text bleibt serverseitig für Korrekturen bis zum Streamende im RAM. Die Ansicht bleibt im Browser bis Leeren, Verlassen, Neuladen oder Abmelden. Kein persistenter Verlauf und kein Export. Das Verhalten externer Dienste ist gesondert zu prüfen.
+
+## Tests und Abnahme
+
+```sh
+go test ./...
+go vet ./...
+node --test tests/audio.cjs
+```
+
+Go-Tests nutzen flüchtige Datenbanken, echte lokale WebSockets, simulierte Provider und einen HTTP-Testtransport. Sie decken beide Richtungen, Wechsel, Korrektur, Reihenfolge, Wiederholungen, Widerruf, Limits, Stopp und Neustart ab. Die Node-Tests prüfen die Worklet-Ausgabe bei vier Abtastraten. Für den optionalen End-to-End-Test mit Chrome, aktuellem Node.js und simuliertem Mikrofon unter Ubuntu zusätzlich ausführen.
+
+```sh
+npm install --prefix /tmp/zweiklang-test --ignore-scripts playwright-core@1.66.0
+NODE_PATH=/tmp/zweiklang-test/node_modules BROWSER_TEST=1 go test -count=1 -run '^TestBrowser$' -v .
+```
+
+### Manueller iPhone-Test in Safari
+
+Für den Tischmodus ist der [zusätzliche Test mit zwei und drei überlappenden Stimmen](separator/README.md#test-am-tisch) erforderlich. Der folgende Ablauf prüft zunächst die Basisfunktion.
+
+1. iPhone-Modell, iOS-Version, Datum und Netz festhalten. Drei bis vier Personen sitzen am Tisch. Das Telefon liegt in der Mitte. Mit HTTPS zuerst im WLAN, dann bei ausgeschaltetem WLAN über Mobilfunk testen.
+2. In der Demo anmelden, Sprachtausch und Verlauf prüfen. Mikrofontest aktivieren, Berechtigung erst verweigern, dann in Safari erlauben und neu starten. Kontrollieren, dass vor Start und nach Pause, Stopp und Logout kein Aufnahmeindikator der Seite aktiv ist.
+3. Im Live-Modus mit Einverständnis aller Beteiligten je Netz **40 klare Beiträge**, 20 je Richtung, mit häufigen Wechseln sprechen. Satzenden durch kurze Pausen trennen. Vorläufigen Text, einmalige Übersetzung, Richtung und Reihenfolge prüfen. Bei unklarer Sprache manuell wählen. Sprecherlabels nur als Hinweise bewerten.
+4. Eine zweite Person misst mit einer Stoppuhr vom hörbaren Satzende bis zum vollständigen sichtbaren Zieltext. Bei mehreren Abschnitten zählt der letzte erforderliche Teil. Nur Nummer, Richtung, Netz, Dauer und Fehlerstatus erfassen. Fehlende, unvollständige oder falsche Übersetzungen sowie nötige manuelle Eingriffe als Fehlschläge mitzählen. Keine Audioaufzeichnung erforderlich. Grenzfälle als solche markieren.
+5. Zusätzlich Netz trennen, wiederherstellen, Bildschirm sperren, Safari wechseln und Mikrofonberechtigung entziehen. Auf die Unterbrechungsanzeige achten. Kein automatisches Fortsetzen. Neu starten und auf alte Beiträge oder doppelte Zeilen prüfen. Während laufender Aufnahme abmelden, anschließend Zurück-Navigation prüfen.
+
+| Netz | klare Beiträge | korrekt in ≤ 3 s | Anteil | p90 | Stand |
+| --- | ---: | ---: | ---: | ---: | --- |
+| WLAN | 0 | – | – | – | offen |
+| Mobilfunk | 0 | – | – | – | offen |
+
+Ziel je Netz mindestens 36 von 40 in höchstens drei Sekunden. Für p90 Zeiten sortieren und den 36. Wert nehmen, Fehlschläge als unendlich zählen. **Keine echten Latenzwerte gemessen.** Lokal unter Windows wurden die Go- und Worklet-Tests, der Chrome-Demotest bei 390 × 844 mit simuliertem Mikrofon und der Linux-amd64-Build geprüft. Ubuntu-Dienst, Caddy, iPhone, Anbieterzugriff, Qualität und Latenz stehen aus.
+
+## Nächste Schritte
+
+1. **Glossar** mit sprachpaarspezifischen Fachbegriffen und Tests für beide Richtungen. Vorab EU-Kompatibilität prüfen.
+2. **Vorlesen auf Tipp** pro Übersetzung mit expliziter Wiedergabe und Schutz vor erneuter Mikrofonaufnahme.
+3. **Freiwilliger Export** der ausgewählten sichtbaren Beiträge lokal nach ausdrücklicher Bestätigung, ohne serverseitiges Archiv.
+
+Weitere Sprachpaare erst nach Adapter-, Demo- und beidseitigen iPhone-Tests in `pairs` freigeben. Bis dahin bleiben Englisch und Italienisch ausgeblendet.

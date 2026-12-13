@@ -1,0 +1,112 @@
+:root {
+  --ink:#142f38;
+  --muted:#54686c;
+  --line:#dce1dc;
+  --teal:#006d61;
+  --mint:#e1f3eb;
+  --rust:#a13b22;
+  color:var(--ink);
+  background:#f7f6f1;
+  font:17px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  -webkit-text-size-adjust:100%;
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body,h1,h2,p {margin:0}
+body {padding:0 18px max(24px,env(safe-area-inset-bottom))}
+header,.brand,.controls,.pair,.heading,#status,.choose,.check {display:flex;align-items:center}
+header {margin:auto;max-width:1060px;height:80px;gap:12px;border-bottom:1px solid var(--line)}
+.brand {font-weight:750;font-size:1.35rem;letter-spacing:-.06em;gap:9px}
+.brand svg,#empty svg {color:var(--teal)}
+.badge {font-weight:650;font-size:.78rem;color:#87391e;background:#ffe4d1;border-radius:20px;padding:4px 11px}
+#logout {margin-left:auto}
+h1,h2 {line-height:1.12;letter-spacing:-.045em}
+h1 {font-size:clamp(1.7rem,5vw,2.4rem)}
+h2 {font-size:1.35rem}
+.panel {background:white;border-radius:24px;padding:clamp(16px,4vw,30px);box-shadow:0 10px 28px #17372d06,0 1px 3px #17372d09;border:1px solid var(--line)}
+button,input,select {font:inherit;color:inherit;min-height:48px;border-radius:13px;border:1px solid #becbc7;padding:10px 14px;background:white}
+button,select {font-weight:600;cursor:pointer;touch-action:manipulation}
+button:active {transform:scale(.98)}
+button:focus-visible,select:focus-visible,input:focus-visible {outline:3px solid #df774b;outline-offset:3px}
+button.primary {background:var(--teal);color:white;display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;border:0;width:100%}
+button.primary:hover {background:#07594f}
+.link {color:var(--teal);border:0;background:transparent;padding:0 2px;font-size:.94rem}
+.link:hover {text-decoration:underline}
+.room-title {gap:8px;flex-wrap:wrap}
+.room-title a {font-weight:650;padding:10px 0}
+button:disabled {opacity:.55;cursor:default}
+small,.tip {font-size:.87rem;color:var(--muted)}
+.login {max-width:930px;margin:clamp(42px,12vh,150px) auto;display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:7%}
+.intro h1 {font-size:clamp(2.5rem,5.1vw,3.8rem);line-height:1.03;letter-spacing:-.065em}
+.intro p {max-width:340px;margin-top:18px;color:var(--muted);font-size:1.15rem}
+.example {width:290px;display:grid;margin-bottom:32px;gap:6px}
+.bubble {justify-self:start;background:#fbd7bd;border-radius:22px 22px 22px 5px;padding:12px 21px;font-weight:600;color:#71321d;transform:rotate(-4deg);font-size:1.15rem}
+.bubble + .bubble {justify-self:end;background:var(--teal);color:white;border-radius:22px 22px 5px 22px;transform:rotate(3deg)}
+.signin {display:grid;padding:clamp(22px,4vw,40px)}
+.signin h2 {font-size:1.7rem;margin-bottom:8px}
+.signin label {margin:18px 0 6px;font-weight:600;font-size:.93rem}
+.signin input {width:100%;min-height:52px}
+.signin button {margin:28px 0 18px}
+.signin button span {font-size:1.3rem}
+.signin small {text-align:center}
+.room {max-width:720px;margin:36px auto}
+.setup {margin:22px 0 18px}
+.pair {gap:6px}
+.pair select {flex:1;min-width:0;background:#f7f9f7;font-size:1.1rem}
+#swap {font-size:1.6rem;line-height:1;color:var(--teal);padding:0;width:46px;background:none;border:0}
+#notice {color:var(--muted);font-size:.95rem;margin-top:18px}
+.check {gap:10px;min-height:44px;font-weight:600;color:var(--ink);margin-top:8px;cursor:pointer}
+.check input {min-height:0;width:22px;height:22px;accent-color:var(--teal);margin:0}
+#status {border-top:1px solid var(--line);margin:20px 0 14px;padding-top:16px;flex-wrap:wrap;gap:4px 16px;font-size:.86rem;color:var(--muted)}
+#state {font-weight:700;color:var(--ink);margin-right:auto}
+#state:before {content:"";display:inline-block;width:10px;height:10px;border-radius:100%;background:#a3b1ad;margin-right:8px}
+.on #state:before {background:#008765;box-shadow:0 0 0 4px var(--mint)}
+#feedback,.error {color:var(--rust);background:#fff0eb;padding:12px;border-radius:14px;margin:10px 0 16px}
+.controls {gap:10px}
+.controls button {flex:1;min-height:54px}
+#stop {background:#fff1ed;color:var(--rust);border-color:#f5cbbc}
+.heading {justify-content:space-between;margin:0 2px;min-height:50px}
+#empty {text-align:center;border:1px dashed #c3cdc7;color:var(--muted);padding:28px 12px;border-radius:20px}
+#empty svg {opacity:.65;margin-bottom:8px}
+#history {max-height:54vh;max-height:54dvh;overflow-y:auto;scrollbar-width:thin}
+article,#partial {padding:20px;border-radius:20px;background:white;margin:0 0 10px;overflow-wrap:anywhere;border:1px solid var(--line)}
+.direction {font-size:.84rem;font-weight:650}
+.original,#partial {font-size:1.2rem;margin-top:6px}
+.translation {font-weight:650;color:var(--teal);font-size:1.32rem;line-height:1.32;margin-top:6px}
+.pending,#partial {color:var(--muted);font-style:italic}
+.choose {margin-top:15px;gap:7px;flex-wrap:wrap;font-size:.86rem;color:var(--muted)}
+.choose button {font-size:.93rem;min-height:44px;padding:8px 12px}
+.choose button[aria-pressed=true] {background:var(--mint);border-color:#b1dacf;color:var(--teal)}
+.tip {margin:14px 4px}
+@media (max-width:700px) {
+  header {height:64px;gap:8px}
+  .brand {font-size:1.18rem;gap:6px}
+  .brand svg {width:30px}
+  .badge {padding:3px 8px}
+  .login {display:block;max-width:430px;margin:32px auto}
+  .intro h1 {font-size:2.2rem}
+  .example {float:right;width:44%;gap:4px;margin:4px 0 6px}
+  .bubble {font-size:.78rem;padding:9px 13px}
+  .intro p {clear:both;font-size:1rem;margin:14px 0 24px}
+  .room {margin:24px auto}
+  .setup {margin:16px 0 10px}
+  .pair select {font-size:1rem;padding:10px 6px}
+  #status {gap:5px 10px;font-size:.82rem}
+  .primary {font-size:.98rem}
+  article {padding:15px}
+}
+@media (max-width:420px) {
+  .intro h1 {font-size:1.75rem}
+  .example {width:43%}
+  .bubble {font-size:.73rem;padding:8px 10px}
+  body {padding-inline:13px}
+  #swap {width:40px}
+  .pair {gap:2px}
+  #start {padding-inline:6px;gap:6px}
+}
+@media (max-width:360px) {
+  .example,#start svg {display:none}
+  .brand {font-size:1.05rem}
+  .pair select {font-size:16px}
+  .link {font-size:.85rem}
+}

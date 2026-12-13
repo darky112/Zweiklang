@@ -1,0 +1,219 @@
+'use strict'
+const $ = id => document.getElementById(id)
+const demo = document.body.dataset.mode === 'demo'
+const pairs = Array.from($('pairs').content.children, el => el.dataset)
+const names = new Map()
+const partners = new Map()
+for (const {a,b,left,right} of pairs) {
+  names.set(a,left)
+  names.set(b,right)
+  for (const [x,y] of [[a,b],[b,a]]) {
+    if (!partners.has(x)) partners.set(x, new Set())
+    partners.get(x).add(y)
+  }
+}
+function options(select, list, selected) {
+  select.replaceChildren(...Array.from(list, code => new Option(names.get(code), code)))
+  if (list.has(selected)) select.value = selected
+}
+options($('left'), new Set(partners.keys()), pairs[0].a)
+function setPair(a,b) {
+  $('left').value = a
+  options($('right'), partners.get(a), b)
+}
+if (document.body.dataset.reversed === 'true') setPair(pairs[0].b,pairs[0].a)
+else setPair(pairs[0].a,pairs[0].b)
+$('left').onchange = () => setPair($('left').value,$('right').value)
+$('swap').onclick = () => setPair($('right').value,$('left').value)
+
+let current = null
+const interrupted = 'Verbindung unterbrochen. Bitte neu starten und das Mikrofon bei Bedarf erneut erlauben.'
+const permission = 'Bitte in Safari unter „Website-Einstellungen“ das Mikrofon erlauben und erneut starten.'
+function status(state, detail = '') {
+  $('state').textContent = state
+  $('feedback').textContent = detail
+  $('feedback').hidden = !detail
+  $('mic').textContent = current?.media ? 'Mikrofon aktiv' : 'Mikrofon aus'
+  $('connection').textContent = current?.ready ? 'Verbunden' : current ? 'Verbindet …' : 'Getrennt'
+  const live = !!current
+  $('status').classList.toggle('on', !!current?.ready)
+  $('start').hidden = live
+  $('start').querySelector('span').textContent = state === 'Pausiert' ? 'Fortsetzen' : 'Live-Übersetzung starten'
+  $('pause').hidden = !current?.ready
+  $('stop').hidden = !live && state !== 'Pausiert'
+  $('notice').hidden = live
+  for (const id of ['left','right','swap','micCheck']) if ($(id)) $(id).disabled = live || state === 'Pausiert'
+}
+function stopMedia(media) { media?.getTracks().forEach(track => track.stop()) }
+function finish(state, detail) {
+  const s = current
+  current = null // Invalidate all pending permission, socket and worklet callbacks first.
+  if (s) {
+    clearInterval(s.timer)
+    clearTimeout(s.startup)
+    if (s.node) {
+      s.node.port.onmessage = null
+      s.node.disconnect()
+    }
+    stopMedia(s.media)
+    s.ctx?.close().catch(() => {})
+    s.ws?.close()
+    for (const card of s.cards.values()) {
+      card.querySelector('.choose').remove()
+      const pending = card.querySelector('.pending')
+      if (pending) pending.textContent = 'Ohne Übersetzung beendet'
+    }
+  }
+  $('partial').hidden = true
+  $('partial').textContent = ''
+  $('empty').hidden = !!$('history').childElementCount
+  status(state, detail)
+}
+function clearHistory() {
+  $('history').replaceChildren()
+  if (current) {
+    current.cleared = Math.max(current.cleared, ...current.cards.keys())
+    current.cards.clear()
+  }
+  $('clear').hidden = true
+  $('empty').hidden = !$('partial').hidden
+}
+$('clear').onclick = clearHistory
+$('pause').onclick = () => finish('Pausiert')
+$('stop').onclick = () => finish('Gestoppt')
+$('logout').onsubmit = () => { finish('Abgemeldet'); clearHistory() }
+function interrupt() { if (current) finish('Unterbrochen', interrupted) }
+window.addEventListener('offline', interrupt)
+window.addEventListener('pagehide', () => { interrupt(); clearHistory() })
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
+document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt() })
+
+function element(tag, cls, value, lang) {
+  const el = document.createElement(tag)
+  el.className = cls
+  el.textContent = value
+  if (lang) el.lang = lang
+  return el
+}
+function show(s, m) {
+  if (s.cleared >= m.ID) return
+  $('empty').hidden = true
+  if (m.Type === 'partial') {
+    s.partial.set(m.Track,m)
+    $('partial').hidden = false
+    renderPartial(s)
+    return
+  }
+  if (m.ID >= s.partial.get(m.Track)?.ID) {
+    s.partial.delete(m.Track)
+    renderPartial(s)
+  }
+  const list = $('history')
+  const nearEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 70
+  let card = s.cards.get(m.ID)
+  if (!card) {
+    card = document.createElement('article')
+    const after = [...s.cards.keys()].filter(id => id > m.ID)
+    list.insertBefore(card, after.length ? s.cards.get(Math.min(...after)) : null)
+    s.cards.set(m.ID,card)
+  }
+  const who = m.Speaker ? ' · ' + (demo ? 'Demo ' : 'Stimme ') + m.Speaker : ''
+  const label = m.Lang ? names.get(m.Lang) + ' → ' + names.get(m.Target) : 'Sprache unklar'
+  const choice = element('div','choose',m.Lang ? 'Original' : 'Bitte wählen')
+  for (const lang of s.langs) {
+    const button = element('button','',names.get(lang))
+    button.setAttribute('aria-pressed',String(m.Lang === lang))
+    button.onclick = () => {
+      if (current === s && s.ws.readyState === WebSocket.OPEN && m.Lang !== lang)
+        s.ws.send(JSON.stringify({Type:'choose',ID:m.ID,Lang:lang}))
+    }
+    choice.append(button)
+  }
+  card.replaceChildren(element('small','direction',label + who),
+    element('p','original',m.Text,m.Lang),
+    element('p',m.Translation ? 'translation' : 'pending',
+      m.Translation || (m.Lang ? 'Übersetze …' : 'Welche Sprache wurde gesprochen?'),m.Translation && m.Target),choice)
+  $('clear').hidden = false
+  if (nearEnd) list.scrollTop = list.scrollHeight
+}
+
+function renderPartial(s) {
+  const lines = [...s.partial.values()].sort((a,b) => a.ID-b.ID)
+  $('partial').replaceChildren(...lines.map(m =>
+    element('div','', (m.Speaker ? m.Speaker + ' · ' : '') + m.Text + ' …',m.Lang)))
+  $('partial').hidden = lines.length === 0
+}
+
+async function start() {
+  if (current) return
+  const s = {langs:[$('left').value,$('right').value], cards:new Map(), partial:new Map(), cleared:-1}
+  current = s
+  const fail = (msg = interrupted) => { if (current === s) finish('Unterbrochen', msg) }
+  const useMic = !demo || $('micCheck').checked
+  status(useMic ? 'Mikrofon freigeben' : 'Startet')
+  let rate = 48000
+  try {
+    if (useMic) {
+      if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode)
+        return fail('Mikrofon nicht verfügbar. Bitte aktuelles Safari und HTTPS verwenden.')
+      s.ctx = new AudioContext()
+      const resume = s.ctx.resume()
+      const capture = navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false}).then(media => {
+        if (current !== s) return stopMedia(media)
+        s.media = media
+        s.startup = setTimeout(() => fail('Audio startet nicht. Bitte Mikrofon erneut freigeben.'), 12000)
+        const track = media.getAudioTracks()[0]
+        track.onended = track.onmute = () => fail('Mikrofon unterbrochen. Bitte erneut starten und Zugriff erlauben.')
+        status('Startet')
+      })
+      await Promise.all([resume, capture, s.ctx.audioWorklet.addModule('/web/pcm.js')])
+      if (current !== s) return
+      rate = s.ctx.sampleRate
+      if (rate < 8000 || rate > 96000 || rate % 50) return fail('Abtastrate wird nicht unterstützt.')
+      s.ctx.onstatechange = () => { if (s.ctx.state !== 'running') fail('Audio unterbrochen. Bitte neu starten und Mikrofon erlauben.') }
+    }
+    const url = new URL('/stream',location.href)
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+    url.search = new URLSearchParams({a:s.langs[0], b:s.langs[1], rate,mode:document.body.dataset.mode})
+    const ws = s.ws = new WebSocket(url)
+    let last = performance.now()
+    s.timer = setInterval(() => {
+      if (current !== s) return
+      if (s.ready && useMic && performance.now() - s.lastAudio > 3500)
+        return fail('Kein Mikrofonsignal. Bitte neu starten und das Mikrofon erneut erlauben.')
+      if (performance.now() - last > 7000) return fail()
+      if (ws.readyState === WebSocket.OPEN) ws.send('{"Type":"ping"}')
+    },2000)
+    ws.onerror = ws.onclose = () => fail('Verbindung beendet. Neu starten oder Seite zum Anmelden neu laden. Mikrofon ggf. erneut erlauben.')
+    ws.onmessage = ({data}) => {
+      if (current !== s) return
+      last = performance.now()
+      const m = JSON.parse(data)
+      if (m.Type === 'error') return fail(m.Text)
+      if (m.Type === 'ready') {
+        clearTimeout(s.startup)
+        s.ready = true
+        if (useMic) {
+          s.lastAudio = performance.now()
+          try {
+            const node = s.node = new AudioWorkletNode(s.ctx,'pcm',{channelCount:1,channelCountMode:'explicit'})
+            node.onprocessorerror = () => fail('Audiofehler. Bitte neu starten.')
+            node.port.onmessage = ({data}) => {
+              if (current !== s || ws.readyState !== WebSocket.OPEN) return
+              s.lastAudio = performance.now()
+              if (ws.bufferedAmount > rate || performance.now() - last > 6500) return fail()
+              ws.send(data)
+            }
+            s.source = s.ctx.createMediaStreamSource(s.media)
+            s.source.connect(node).connect(s.ctx.destination)
+          } catch { return fail('Audio konnte nicht gestartet werden. Bitte erneut freigeben.') }
+        }
+        status(demo ? 'Demo läuft' : 'Live')
+      }
+      if (['segment','partial'].includes(m.Type)) show(s,m)
+    }
+  } catch (e) {
+    fail(e.name === 'NotAllowedError' ? permission : 'Start fehlgeschlagen. Mikrofon und Verbindung prüfen, dann erneut starten.')
+  }
+}
+$('start').onclick = start

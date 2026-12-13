@@ -1,0 +1,36 @@
+[Unit]
+Description=Zweiklang Stimmtrennung (experimentell)
+Before=translater.service
+
+[Service]
+Type=simple
+User=translater
+Group=translater
+RuntimeDirectory=translater-separator
+RuntimeDirectoryMode=0700
+WorkingDirectory=/opt/translater-separator
+Environment=HOME=/var/lib/translater-models
+Environment=PYANNOTE_CACHE=/var/lib/translater-models/pyannote
+Environment=HF_HOME=/var/lib/translater-models/hf
+Environment=ECAPA_DIR=/var/lib/translater-models/ecapa
+Environment=HF_HUB_OFFLINE=1
+Environment=HF_HUB_DISABLE_TELEMETRY=1
+Environment=PYANNOTE_METRICS_ENABLED=0
+Environment=DEVICE=cpu
+Environment=OMP_NUM_THREADS=2
+ExecStart=/opt/translater-separator/venv/bin/python -B /opt/translater-separator/worker.py
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateNetwork=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/translater-models
+InaccessiblePaths=/etc/translater /var/lib/translater
+RestrictAddressFamilies=AF_UNIX
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

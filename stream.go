@@ -1,0 +1,232 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+func parseSpec(r *http.Request) (streamSpec, bool) {
+	q := r.URL.Query()
+	rate, err := strconv.Atoi(q.Get("rate"))
+	if err != nil || rate < 8000 || rate > 96000 || rate%50 != 0 {
+		return streamSpec{}, false
+	}
+	for _, p := range pairs {
+		if p.First == q.Get("a") && p.Second == q.Get("b") {
+			return streamSpec{p, rate}, true
+		}
+		if p.Second == q.Get("a") && p.First == q.Get("b") {
+			return streamSpec{pair{p.Second, p.First, p.Right, p.Left}, rate}, true
+		}
+	}
+	return streamSpec{}, false
+}
+
+type control struct {
+	Type, Lang string
+	ID         int64
+}
+
+func readClient(ctx context.Context, conn *websocket.Conn, size int, audio chan<- []byte, commands chan<- control) {
+	conn.SetReadLimit(int64(size))
+	start := time.Now()
+	frames, controls := 0, 0
+	for {
+		conn.SetReadDeadline(time.Now().Add(8 * time.Second))
+		kind, b, err := conn.ReadMessage()
+		if err != nil || ctx.Err() != nil {
+			return
+		}
+		elapsed := time.Since(start)
+		switch kind {
+		case websocket.BinaryMessage:
+			frames++
+			if len(b) != size || frames > 50+int(elapsed/(20*time.Millisecond)) {
+				return
+			}
+			select {
+			case audio <- b:
+			default:
+				return
+			}
+		case websocket.TextMessage:
+			controls++
+			var cmd control
+			if len(b) > 256 || controls > 12+int(elapsed/time.Second)*3 || json.Unmarshal(b, &cmd) != nil {
+				return
+			}
+			switch cmd.Type {
+			case "stop":
+				return
+			case "ping":
+				continue
+			case "choose":
+				select {
+				case commands <- cmd:
+				default:
+					return
+				}
+			default:
+				return
+			}
+		default:
+			return
+		}
+	}
+}
+
+func (a *app) stream(w http.ResponseWriter, r *http.Request) {
+	uid, token, ok := a.session(r)
+	if !ok {
+		http.Error(w, "Anmeldung erforderlich", 401)
+		return
+	}
+	spec, ok := parseSpec(r)
+	if !ok {
+		http.Error(w, "Ungültiges Audioformat oder Sprachpaar", 400)
+		return
+	}
+	up := websocket.Upgrader{HandshakeTimeout: 5 * time.Second, CheckOrigin: func(r *http.Request) bool {
+		return r.Header.Get("Origin") == a.origin
+	}}
+	conn, err := up.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	send := func(m message) bool {
+		if m.Type == "" {
+			return true
+		}
+		conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+		return conn.WriteJSON(m) == nil
+	}
+	fail := func(msg string) { send(message{Type: "error", Text: msg}) }
+	unlock, err := holdRelease()
+	if err != nil {
+		fail("Die App wird aktualisiert. Bitte gleich erneut starten.")
+		return
+	}
+	defer unlock()
+
+	a.mu.Lock()
+	mode, stt, mt, limit := a.mode, a.stt, a.mt, a.daily
+	if a.paused || (r.URL.Query().Get("mode") != mode && !(mode == "demo" && !r.URL.Query().Has("mode"))) {
+		a.mu.Unlock()
+		fail("Betriebsmodus geändert oder Start gesperrt. Bitte Seite neu laden.")
+		return
+	}
+	var individual int
+	if a.db.QueryRow("SELECT daily_minutes FROM users WHERE id=?", uid).Scan(&individual) != nil {
+		a.mu.Unlock()
+		return
+	}
+	if individual > 0 {
+		limit = individual * 60
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), a.duration)
+	defer cancel()
+	current := &activeStream{token, cancel}
+	previous := a.active[uid]
+	if a.valid(token) != uid || previous != nil && previous.token != token {
+		a.mu.Unlock()
+		fail("Sitzung abgelaufen oder Konto bereits in Benutzung.")
+		return
+	}
+	if previous != nil {
+		previous.cancel()
+	}
+	a.active[uid] = current
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		if a.active[uid] == current {
+			delete(a.active, uid)
+		}
+		a.mu.Unlock()
+	}()
+
+	day := func() string { return time.Now().UTC().Format(time.DateOnly) }
+	if !a.reserve(uid, day(), limit) {
+		fail("Tageslimit erreicht oder Zähler nicht verfügbar.")
+		return
+	}
+	// End all pipelines on a read failure, even while a provider is connecting.
+	audio := make(chan []byte, 50)
+	commands := make(chan control, 8)
+	go func() { defer cancel(); readClient(ctx, conn, 2*spec.rate/50, audio, commands) }()
+	events := make(chan event, 16)
+	ended := make(chan error, 1)
+	go func() { ended <- stt.Run(ctx, spec, audio, events) }()
+	c := newConversation(spec.pair)
+	done := make(chan result, 4)
+	go c.worker(ctx, mt, done)
+	if mode == "table" {
+		// Different tracks can finish together. Results update their own card.
+		go c.worker(ctx, mt, done)
+		go c.worker(ctx, mt, done)
+	}
+	heartbeat := time.NewTicker(2 * time.Second)
+	defer heartbeat.Stop()
+	quota := time.NewTicker(5 * time.Second)
+	defer quota.Stop()
+	for {
+		var m message
+		if ctx.Err() != nil {
+			if ctx.Err() == context.DeadlineExceeded {
+				fail("Zeitlimit erreicht. Bitte neu starten.")
+			}
+			return
+		}
+		select {
+		case <-ctx.Done():
+			continue
+		case <-heartbeat.C:
+			if a.valid(token) != uid {
+				fail("Sitzung beendet. Bitte neu anmelden.")
+				return
+			}
+			m.Type = "alive"
+		case <-quota.C:
+			if !a.reserve(uid, day(), limit) {
+				fail("Tageslimit erreicht oder Zähler nicht verfügbar.")
+				return
+			}
+		case reason := <-ended:
+			if reason == errSeparator {
+				fail("Stimmtrennung nicht verfügbar oder zu langsam. Gespräch beendet.")
+				return
+			}
+			fail("Spracherkennung unterbrochen. Bitte neu starten.")
+			return
+		case e := <-events:
+			if e.Ready {
+				m.Type = "ready"
+			} else {
+				m, err = c.accept(e)
+			}
+		case cmd := <-commands:
+			if spec.other(cmd.Lang) != "" {
+				m, err = c.choose(cmd.ID, cmd.Lang)
+			}
+		case res := <-done:
+			if res.err != nil || res.text == "" {
+				fail("Übersetzungsdienst nicht erreichbar. Bitte neu starten.")
+				return
+			}
+			m = c.complete(res)
+		}
+		if err != nil {
+			fail("Zu viele Beiträge. Bitte neu starten.")
+			return
+		}
+		if !send(m) {
+			return
+		}
+	}
+}

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f6f1">
+<title>Zweiklang · Live-Dolmetscher</title>
+<link rel="stylesheet" href="/web/style.css">
+{{if .Signed}}<script defer src="/web/app.js"></script>{{end}}
+</head>
+<body data-mode="{{if .Demo}}demo{{else if .Table}}table{{else}}live{{end}}" data-reversed="{{.Reversed}}">
+<header>
+ <div class="brand"><svg viewBox="0 0 42 38" width="38" height="36" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"><path d="M4 16v7m8-14v19m9-24v30m9-22v14"/><path stroke="#e77a52" d="M38 16v6"/></g></svg>Zweiklang</div>
+ {{if .Demo}}<span class="badge">Demo</span>{{end}}
+ {{if .Signed}}<form method="post" action="/logout" id="logout"><button class="link">Abmelden</button></form>{{end}}
+</header>
+{{if not .Signed}}
+<main class="login">
+ <section class="intro">
+  <div class="example" aria-hidden="true">
+   <div class="bubble">Guten Morgen!</div>
+   <div class="bubble" lang="ru">Доброе утро!</div>
+  </div>
+  <h1>Ein Tisch.<br>Zwei Sprachen.</h1>
+  <p>Original und Übersetzung live auf einem Bildschirm.</p>
+ </section>
+ <form method="post" action="/login" class="panel signin">
+  <h2>Anmelden</h2>
+  {{if .Message}}<p class="error" role="alert">{{.Message}}</p>{{end}}
+  <label for="name">Benutzername</label>
+  <input id="name" name="name" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="80">
+  <label for="password">Passwort</label>
+  <input id="password" type="password" name="password" autocomplete="current-password" required maxlength="512">
+  <button class="primary">Anmelden <span aria-hidden="true">→</span></button>
+  <small>Nur für eingerichtete Konten</small>
+ </form>
+</main>
+{{else}}
+<main class="room">
+ <div class="heading room-title"><h1>Live-Übersetzung</h1>{{if .Admin}}<a href="/admin" class="link">Admin</a>{{end}}</div>
+ <section class="panel setup" aria-label="Gespräch steuern">
+  <div class="pair">
+   <select id="left" aria-label="Erste Sprache"></select>
+   <button id="swap" aria-label="Sprachen tauschen" title="Sprachen tauschen">⇄</button>
+   <select id="right" aria-label="Zweite Sprache"></select>
+   <template id="pairs">{{range .Pairs}}<i data-a="{{.First}}" data-b="{{.Second}}" data-left="{{.Left}}" data-right="{{.Right}}"></i>{{end}}</template>
+  </div>
+  <div id="notice">
+   {{if .Demo}}
+   <p><b>Demo mit simulierten Stimmen A–C.</b> Keine KI-Verarbeitung. Im Live-Modus verarbeiten Deepgram (Audio) und Google Cloud (Text) die Beiträge in der EU.</p>
+   <label class="check"><input type="checkbox" id="micCheck">Mikrofon testen</label>
+   <small>Optional. Der Server verwirft den Ton sofort.</small>
+   {{else}}
+   {{if .Table}}<p><b>Tischmodus · experimentell.</b> Der Server trennt den Ton und vergleicht Stimmen im Arbeitsspeicher für dieses Gespräch. Stimmen können fehlen oder vertauscht werden.</p>{{end}}
+   <p><b>Externe KI-Dienste</b> verarbeiten die Beiträge in der EU. Audio geht an Deepgram, Text an Google Cloud. Bitte vorher alle am Tisch um Zustimmung bitten.</p>
+   {{end}}
+  </div>
+  <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span></div>
+  <p id="feedback" role="alert" hidden></p>
+  {{if .Paused}}<p class="error" role="status">Aufnahmen sind wegen Wartungsarbeiten pausiert. Bitte später neu laden.</p>{{end}}
+  <div class="controls">
+   <button class="primary" id="start" {{if .Paused}}disabled{{end}}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v4"/></svg><span>Live-Übersetzung starten</span></button>
+   <button id="pause" hidden>Ⅱ &nbsp; Pause</button>
+   <button id="stop" hidden>■ &nbsp; Stopp</button>
+  </div>
+ </section>
+ <section class="transcript" aria-labelledby="heading">
+  <div class="heading"><h2 id="heading">Verlauf</h2><button class="link" id="clear" hidden>Leeren</button></div>
+  <div id="empty">
+   <svg width="100" height="42" viewBox="0 0 100 42" aria-hidden="true"><path d="M4 20v2m8-5v8m8-13v18m8-10v2m8-13v24m8-29v34m8-23v12m8-9v6m8-15v24m8-20v16m8-11v6m8-4v2" stroke="currentColor" stroke-linecap="round" stroke-width="4"/></svg>
+   <p>Hier erscheinen Original und Übersetzung.</p>
+  </div>
+  <div id="partial" hidden></div>
+  <div id="history" aria-live="polite" aria-relevant="additions text"></div>
+  <p class="tip">{{if .Demo}}Die Stimmen sind simuliert. Ab dem zweiten Beispiel erscheinen drei Beiträge gleichzeitig.{{else if .Table}}Stimmtrennung im Test. A–D sind geschätzte Spuren. Bei Überschneidungen können Wörter und Zuordnungen falsch sein.{{else}}Einzelmodus ohne Stimmtrennung. Bitte nacheinander sprechen.{{end}} Der Verlauf bleibt nur auf dieser Seite.</p>
+ </section>
+</main>
+{{end}}
+</body>
+</html>
