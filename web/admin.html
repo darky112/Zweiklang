@@ -4,8 +4,8 @@
 {{define "deep"}}{{if .DeepReady}}<span class="tag good">Hinterlegt</span>{{else}}<span class="tag warm">Fehlt</span>{{end}}{{end}}
 {{define "google"}}{{if .GoogleReady}}<span class="tag good">Hinterlegt</span>{{else}}<span class="tag warm">Fehlt</span>{{end}}{{end}}
 {{define "gpuQuota"}}
- <p>Modal T4 · {{duration .GPUSeconds}} von {{duration .GPULimit}} im UTC-Monat{{if .GPUBusy}} · in Betrieb{{end}}</p>
- {{if .GPULimit}}<progress value="{{.GPUSeconds}}" max="{{.GPULimit}}" aria-label="Genutzte T4-Zeit"></progress>{{end}}
+ <p>Modal GPU · {{duration .GPUSeconds}} von {{duration .GPULimit}} im UTC-Monat{{if .GPUBusy}} · {{if .GPUName}}{{.GPUName}}{{else}}Start läuft{{end}}{{end}}</p>
+ {{if .GPULimit}}<progress value="{{.GPUSeconds}}" max="{{.GPULimit}}" aria-label="Genutzte GPU-Zeit"></progress>{{end}}
  {{if ge .GPUSeconds .GPULimit}}<p>Das lokale GPU-Limit ist erreicht. Live ohne Stimmtrennung bleibt verfügbar.</p>{{end}}
  <small>Reservierte Gesprächszeit aller Konten inklusive Verbindungsaufbau. Kein Guthabenabgleich. Für Kosten durch Tests, Container und andere Nutzung das Budget direkt bei Modal begrenzen.</small>
 {{end}}
@@ -180,9 +180,9 @@
   {{if or .GoogleReady (eq .GoogleSource "Deaktiviert")}}<details><summary>Zugriff verwalten</summary><form method="post">
    {{template "csrf" .CSRF}}<input type="hidden" name="provider" value="google">{{template "operations"}} </form></details>{{end}}
  </section>
- <section class="panel"><div class="section-title"><h2>Modal T4</h2>{{if .GPU}}<span class="tag good">Konfiguriert</span>{{else}}<span class="tag">Aus</span>{{end}}</div>
+ <section class="panel"><div class="section-title"><h2>Modal GPU</h2>{{if .GPU}}<span class="tag good">Konfiguriert</span>{{else}}<span class="tag">Aus</span>{{end}}</div>
  {{template "gpuQuota" .}}
- <p>Optionaler Admin-Test im Live-Modus. Serverzugang in der systemd-Umgebung einrichten und mit check-modal prüfen. Aktivierung pro Gespräch auf der Startseite. Bei der Auswahl können zusätzliche Kosten für GPU und vier Audiokanäle entstehen.</p></section>
+ <p>Optionaler Admin-Test im Live-Modus. Serverzugang in der systemd-Umgebung einrichten und mit check-modal prüfen. Aktivierung pro Gespräch auf der Startseite. Je nach verfügbarer GPU können zusätzliche Kosten für GPU und vier Audiokanäle entstehen.</p></section>
  <section class="panel"><div class="section-title"><h2>Lokale Stimmtrennung</h2>{{if .Socket}}<span class="tag good">Socket vorhanden</span>{{else}}<span class="tag">Kein Socket</span>{{end}}</div>
  <p>Der lokale Dienst wird auf dem VPS eingerichtet. Ein vorhandener Socket bestätigt noch keine erfolgreiche Trennung. Der Hugging-Face-Token wird nur beim Modelldownload im Terminal benötigt.</p></section>
 {{else if eq .Page "settings"}}

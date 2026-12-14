@@ -41,7 +41,7 @@ def deploy():
         run(python, "-m", "modal", "token", "new", "--expires-in", "1h")
         print("Modelle auf Modal vorbereiten …", flush=True)
         run(python, "-m", "modal", "run", "modal_app.py::prepare")
-        print("T4-Funktion veröffentlichen. Die HTTPS-Adresse der Funktion separate kopieren.", flush=True)
+        print("GPU-Funktion veröffentlichen. Die HTTPS-Adresse der Funktion separate kopieren.", flush=True)
         run(python, "-m", "modal", "deploy", "modal_app.py")
 
 
@@ -145,17 +145,17 @@ def setup(connect_only):
                         "/usr/bin/python3", "-I", "-B", str(Path(__file__).resolve()), "--deploy"], check=True)
     print("Zum späteren Verbinden ohne neues Deployment:", RESUME)
     proxy = credentials()
-    print("Der Test startet die T4 mit künstlichen Signalen. Er kann Kosten verursachen.")
+    print("Der Test startet eine verfügbare GPU im EWR mit künstlichen Signalen. Auch teure Karten sind möglich. Verbindungsaufbau bis zu 240 Sekunden.")
     if input("GPU-Test starten? [ja/Nein] ").strip().lower() != "ja":
         return
     with locked("streams.lock"):
         subprocess.run([APP, "check-modal"], user="translater", group="translater", extra_groups=[],
-                       env=dict(proxy, LANG="C.UTF-8"), cwd="/", timeout=165, check=True)
+                       env=dict(proxy, LANG="C.UTF-8"), cwd="/", timeout=315, check=True)
     if input("Test bestanden. GPU-Option freischalten und Zweiklang neu starten? [ja/Nein] ").strip().lower() != "ja":
         return
     with locked("update.lock"), locked("streams.lock"):
         activate(proxy, host)
-    print("Zweiklang antwortet mit HTTP 204. Als Admin im Live-Modus Stimmen trennen · Modal T4 wählen.")
+    print("Zweiklang antwortet mit HTTP 204. Als Admin im Live-Modus Stimmen trennen · Modal GPU wählen.")
 
 
 if __name__ == "__main__":
@@ -164,6 +164,8 @@ if __name__ == "__main__":
             deploy()
         else:
             setup(sys.argv[1:] == ["--connect-only"])
+    except subprocess.CalledProcessError:
+        sys.exit("Der aufgerufene Dienst meldet einen Fehler. Siehe Meldung oben.")
     except SetupError as exc:
         sys.exit(str(exc))
     except (KeyboardInterrupt, EOFError):

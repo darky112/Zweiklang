@@ -243,10 +243,10 @@ async function start() {
       const capture = navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false}).then(media => {
         if (current !== s) return stopMedia(media)
         s.media = media
-        s.startup = setTimeout(() => fail('Audio startet nicht. Bitte Mikrofon erneut freigeben.'), s.gpu ? 130000 : 12000)
+        s.startup = setTimeout(() => fail(s.gpu ? 'GPU-Start dauert zu lange. Bitte später erneut versuchen.' : 'Audio startet nicht. Bitte Mikrofon erneut freigeben.'), s.gpu ? 275000 : 12000)
         const track = media.getAudioTracks()[0]
         track.onended = track.onmute = () => fail('Mikrofon unterbrochen. Bitte erneut starten und Zugriff erlauben.')
-        status(s.gpu ? 'Modal T4 startet …' : 'Startet')
+        status(s.gpu ? 'Modal GPU startet …' : 'Startet')
       })
       await Promise.all([resume, capture, s.ctx.audioWorklet.addModule('/web/pcm.js')])
       if (current !== s) return
@@ -310,7 +310,7 @@ async function start() {
             s.source.connect(node).connect(s.ctx.destination)
           } catch { return fail('Audio konnte nicht gestartet werden. Bitte erneut freigeben.') }
         }
-        status(s.check ? 'Mikrofontest' : demo ? 'Demo läuft' : s.gpu ? 'Live · Modal T4' : s.shared ? 'Tisch live' : 'Live')
+        status(s.check ? 'Mikrofontest' : demo ? 'Demo läuft' : s.gpu ? 'Live · Modal GPU' : s.shared ? 'Tisch live' : 'Live')
       }
       if (['segment','partial','dismiss'].includes(m.Type)) show(s,m)
     }

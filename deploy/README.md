@@ -105,7 +105,7 @@ sudo systemctl enable --now translater-update.timer
 systemctl list-timers translater-update.timer
 ```
 
-Für echte Übersetzungen erst jetzt über **Admin → API-Zugänge** die eigenen Zugangsdaten einrichten und testen. Siehe [Betriebsmodi und Anbieter](../README.md#zugänge-für-tischmodus-und-einzelmodus). Für die [optionale Modal T4](../separator/MODAL.md#einrichtung-auf-dem-ubuntu-vps-ab-v053) ab v0.5.3 in der Root-SSH-Sitzung `apt-get update && apt-get install -y python3-venv` und anschließend `/usr/local/bin/translater setup-modal` ausführen. Nur für die alternative Trennung auf der VPS-CPU zusätzlich den [experimentellen Trenndienst](../separator/README.md) separat installieren und messen. Die Installationsdateien des Trenndienstes bei Bedarf vom PC mit `scp -r .\separator BENUTZER@SERVER_IP:~/zweiklang-setup/` übertragen, vorher die Dateiliste prüfen.
+Für echte Übersetzungen erst jetzt über **Admin → API-Zugänge** die eigenen Zugangsdaten einrichten und testen. Siehe [Betriebsmodi und Anbieter](../README.md#zugänge-für-tischmodus-und-einzelmodus). Für die [optionale Modal GPU](../separator/MODAL.md#einrichtung-auf-dem-ubuntu-vps-ab-v053) ab v0.5.3 in der Root-SSH-Sitzung `apt-get update && apt-get install -y python3-venv` und anschließend `/usr/local/bin/translater setup-modal` ausführen. Nur für die alternative Trennung auf der VPS-CPU zusätzlich den [experimentellen Trenndienst](../separator/README.md) separat installieren und messen. Die Installationsdateien des Trenndienstes bei Bedarf vom PC mit `scp -r .\separator BENUTZER@SERVER_IP:~/zweiklang-setup/` übertragen, vorher die Dateiliste prüfen.
 
 ## 6. Spätere Änderungen
 

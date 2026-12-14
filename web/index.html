@@ -86,8 +86,8 @@
    </div>
    <div id="processing">
    {{if .GPU}}
-   <label class="check"><input type="checkbox" id="gpu" autocomplete="off">Stimmen trennen · Modal T4</label>
-   <small id="gpuNotice" hidden>Experiment mit zusätzlichen Kosten. Der ausgewählte Ton geht zur Stimmtrennung an Modal im EWR. Temporäre Stimmmerkmale dienen der Zuordnung zu vier Spuren. Deepgram erhält vier Kanäle. Zuordnungen können falsch sein. Nur mit Zustimmung aller starten.</small>
+   <label class="check"><input type="checkbox" id="gpu" autocomplete="off">Stimmen trennen · Modal GPU</label>
+   <small id="gpuNotice" hidden>Automatische GPU-Auswahl. Auch teure Karten sind möglich. Der ausgewählte Ton geht zur Stimmtrennung an Modal im EWR. Temporäre Stimmmerkmale dienen der Zuordnung zu vier Spuren. Deepgram erhält vier Kanäle. Zuordnungen können falsch sein. Nur mit Zustimmung aller starten.</small>
    {{end}}
    {{if .Demo}}
    <p><b>Demo mit simulierten Stimmen A–C.</b> Keine KI-Verarbeitung. Im Live-Modus verarbeiten Deepgram (Audio) und Google Cloud (Text) die Beiträge in der EU.</p>

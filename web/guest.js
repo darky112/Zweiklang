@@ -16,7 +16,7 @@ let current = null
 let joined = false
 const soundTest = token.startsWith('test-')
 if (token.startsWith('gpu-')) {
-  $('notice').prepend(element('p','','Experiment mit Modal T4. Audio geht zur Stimmtrennung an Modal im EWR. Temporäre Stimmmerkmale dienen der Zuordnung zu vier Spuren. Stimmen können vertauscht werden.'))
+  $('notice').prepend(element('p','','Experiment mit Modal GPU. Audio geht zur Stimmtrennung an Modal im EWR. Temporäre Stimmmerkmale dienen der Zuordnung zu vier Spuren. Stimmen können vertauscht werden.'))
 }
 if (soundTest) {
   $('micCheck').checked = true

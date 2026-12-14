@@ -73,7 +73,8 @@ type app struct {
 	mt               Translator
 	gate             loginGate
 	mu               sync.Mutex
-	gpuBusy          bool // protected by mu
+	gpuName          string // protected by mu
+	gpuBusy          bool   // protected by mu
 	active           map[int64]*activeStream
 	invites          sync.Map
 	joining          chan struct{}

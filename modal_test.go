@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"fmt"
 	"github.com/gorilla/websocket"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,18 @@ import (
 	"testing"
 	"time"
 )
+
+func TestModalFailure(t *testing.T) {
+	for code, want := range map[int]string{401: "Proxy-Token", 403: "Proxy-Token", 404: "Deployment", 429: "begrenzt", 503: "Container", 504: "Zeitüberschreitung", 0: "Netzwerk"} {
+		msg := modalFailure(code, fmt.Errorf("private-token")).Error()
+		if !strings.Contains(msg, want) || strings.Contains(msg, "private-token") {
+			t.Fatal(code, msg)
+		}
+	}
+	if !strings.Contains(modalFailure(0, context.DeadlineExceeded).Error(), "Zeitüberschreitung") {
+		t.Fatal("timeout")
+	}
+}
 
 func TestModalExplicitAdminOnly(t *testing.T) {
 	for _, key := range []string{"MODAL_ENABLE", "MODAL_HOST", "MODAL_PROXY_KEY", "MODAL_PROXY_SECRET"} {
@@ -37,7 +50,7 @@ func TestModalExplicitAdminOnly(t *testing.T) {
 	}
 	f := fixtureFor(t)
 	f.app.mode = "live"
-	if strings.Contains(f.getPage("/").Body.String(), "Modal T4") {
+	if strings.Contains(f.getPage("/").Body.String(), "Modal GPU") {
 		t.Fatal("non-admin offered GPU")
 	}
 	// Use the ordinary authenticated socket endpoint with explicit GPU request.
@@ -53,7 +66,7 @@ func TestModalExplicitAdminOnly(t *testing.T) {
 	a := adminFixture(t)
 	a.app.mode = "live"
 	html := a.getPage("/").Body.String()
-	if !strings.Contains(html, "Modal T4") || strings.Contains(html, "fake-test-only") || strings.Contains(html, "example.modal.run") {
+	if !strings.Contains(html, "Modal GPU") || strings.Contains(html, "fake-test-only") || strings.Contains(html, "example.modal.run") {
 		t.Fatal("admin display")
 	}
 }
@@ -102,7 +115,7 @@ func TestModalBinaryTransport(t *testing.T) {
 			}
 			got := make(captureTrack, 1)
 			done := make(chan error, 1)
-			go func() { done <- runModal(ctx, ws, got, streamSpec{pairs[0], 48000}, audio, make(chan event, 1)) }()
+			go func() { done <- runModal(ctx, ws, got, streamSpec{pairs[0], 48000}, audio, make(chan event, 1), nil) }()
 			if bad {
 				if receive(t, done) != errSeparator || len(got) > 0 {
 					t.Fatal("invalid reply forwarded")

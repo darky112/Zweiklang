@@ -118,7 +118,7 @@ func TestT4Loopback(t *testing.T) {
 		t.Fatal("local worker startup", err)
 	}
 	connect := func() *websocket.Conn {
-		ws, _, err := websocket.DefaultDialer.DialContext(ctx, fmt.Sprintf("ws://127.0.0.1:%d/separate", port), nil)
+		ws, _, err := websocket.DefaultDialer.DialContext(ctx, fmt.Sprintf("ws://127.0.0.1:%d/separate?device=1", port), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -138,7 +138,13 @@ func TestT4Loopback(t *testing.T) {
 		}
 		got := make(fakeRecognizer, 2)
 		done := make(chan error, 1)
-		go func() { done <- runModal(stream, ws, got, streamSpec{pairs[0], rate}, audio, make(chan event, 1)) }()
+		device := make(chan string, 1)
+		go func() {
+			done <- runModal(stream, ws, got, streamSpec{pairs[0], rate}, audio, make(chan event, 1), func(name string) { device <- name })
+		}()
+		if receive(t, device) != "NVIDIA L4" {
+			t.Fatal("device")
+		}
 		var first []byte
 		for range 2 {
 			var block []byte

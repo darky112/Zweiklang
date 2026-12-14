@@ -8,7 +8,7 @@ Der [lokale GPU-Integrationstest](separator/MODAL.md#lokal-ohne-cloudkonto-teste
 
 Der [Ubuntu-Assistent für Modal](separator/MODAL.md#einrichtung-auf-dem-ubuntu-vps-ab-v053) ist ab v0.5.3 im Server enthalten. Der Befehl `/usr/local/bin/translater setup-modal` läuft direkt in der Root-SSH-Sitzung.
 
-Für den optionalen [Test der Stimmtrennung auf einer Modal T4](separator/MODAL.md) ab v0.5.1 bleibt Ubuntu der Hauptserver. Nur die Modellrechnung läuft extern. Der Test ist standardmäßig deaktiviert und erfordert eine separate Freischaltung. Vor einem echten Gespräch die zusätzliche Verarbeitung mit allen Beteiligten klären.
+Für den optionalen [Test der Stimmtrennung auf einer Modal GPU](separator/MODAL.md) ab v0.5.1 bleibt Ubuntu der Hauptserver. Nur die Modellrechnung läuft extern. Der Test ist standardmäßig deaktiviert und erfordert eine separate Freischaltung. Vor einem echten Gespräch die zusätzliche Verarbeitung mit allen Beteiligten klären.
 
 ## Gemeinsamer Tisch ab Version 0.5.0
 

@@ -8,7 +8,7 @@ from worker import HOP
 
 
 class SocketTests(unittest.TestCase):
-    def run_frames(self, messages):
+    def run_frames(self, messages, query=b""):
         events = iter([{"type": "websocket.connect"}] +
                       [{"type": "websocket.receive", "bytes": m} for m in messages] +
                       [{"type": "websocket.disconnect"}])
@@ -22,8 +22,8 @@ class SocketTests(unittest.TestCase):
         models = FakeModels()
         if messages[0] == b"TEST":
             models.embed = lambda wave: None
-        asyncio.run(service(models)(
-            {"type": "websocket", "path": "/separate"}, receive, send))
+        asyncio.run(service(models, "NVIDIA H100 80GB HBM3")(
+            {"type": "websocket", "path": "/separate", "query_string": query}, receive, send))
         return replies
 
     def test_sizes_and_handshake(self):
@@ -31,6 +31,10 @@ class SocketTests(unittest.TestCase):
             replies = self.run_frames([b"ZK05" + struct.pack("<I", rate), bytes(2 * rate * 40 // 50)])
             self.assertEqual(replies[1]["bytes"], b"ZK05")
             self.assertEqual(len(replies[2]["bytes"]), HOP * 8)
+
+    def test_device_opt_in(self):
+        self.assertEqual(self.run_frames([b"TEST"], b"device=1")[1]["bytes"], b"ZK05NVIDIA H100 80GB HBM3")
+        self.assertEqual(self.run_frames([b"TEST"])[1]["bytes"], b"ZK05")
 
     def test_reject(self):
         for frames in [[b"wrong"], [b"ZK05" + struct.pack("<I", 3)],

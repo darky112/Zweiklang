@@ -34,6 +34,7 @@ type dailyView struct {
 type adminView struct {
 	Reports              []performance
 	GPUSeconds, GPULimit int
+	GPUName              string
 	GPUBusy              bool
 	GPU                  bool
 	options
@@ -128,6 +129,7 @@ func (a *app) overview(v *adminView, uid int64, token string) error {
 	v.options = a.options()
 	v.GPU = modalEnabled()
 	v.GPUBusy = a.gpuBusy
+	v.GPUName = a.gpuName
 	v.GPULimit = gpuLimit()
 	if err := a.db.QueryRow("SELECT coalesce((SELECT seconds FROM gpu_usage WHERE month=?),0)", usageDay()[:7]).Scan(&v.GPUSeconds); err != nil {
 		return err

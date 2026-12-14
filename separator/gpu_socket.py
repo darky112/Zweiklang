@@ -6,7 +6,7 @@ from scipy.signal import resample_poly
 from worker import Conversation, RATE, WINDOW, HOP
 
 
-def service(models):
+def service(models, device=""):
     async def app(scope, receive, send):
         if scope["type"] == "lifespan":
             while True:
@@ -44,7 +44,10 @@ def service(models):
             else:
                 raise ValueError
             session = Conversation(models)
-            await send({"type": "websocket.send", "bytes": b"ZK05"})
+            ack = b"ZK05"
+            if device and scope.get("query_string") == b"device=1":
+                ack += device.encode("ascii")[:96]
+            await send({"type": "websocket.send", "bytes": ack})
             for _ in range(10 if probe else 9000):
                 raw = await read()
                 if len(raw) != 2 * rate * HOP // RATE:

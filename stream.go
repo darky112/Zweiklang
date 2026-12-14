@@ -130,6 +130,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	gpu := r.URL.Query().Get("gpu") == "1"
 	check := shared && r.URL.Query().Get("check") == "1"
 	duration := a.duration
+	var current *activeStream
 	channels := 1
 	if mode == "demo" {
 		channels = 0
@@ -141,7 +142,13 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 			fail("Modal-Test nicht freigegeben. Bitte neu laden.")
 			return
 		}
-		stt = modalTranscriber{cfg, deepgram{pauseMS: pause, key: a.keys.deep, multichannel: true}}
+		stt = modalTranscriber{config: cfg, next: deepgram{pauseMS: pause, key: a.keys.deep, multichannel: true}, onDevice: func(name string) {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			if a.active[uid] == current {
+				a.gpuName = name
+			}
+		}}
 		channels = 4
 	} else if check {
 		stt = micCheck{}
@@ -167,7 +174,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), duration)
 	defer cancel()
-	current := &activeStream{token: token, cancel: cancel}
+	current = &activeStream{token: token, cancel: cancel}
 	previous := a.active[uid]
 	if a.valid(token) != uid || previous != nil && previous.token != token {
 		a.mu.Unlock()
@@ -176,11 +183,12 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	if gpu && a.gpuBusy {
 		a.mu.Unlock()
-		fail("Die T4 verarbeitet bereits ein Gespräch. Bitte später erneut versuchen.")
+		fail("Die GPU verarbeitet bereits ein Gespräch. Bitte später erneut versuchen.")
 		return
 	}
 	if gpu {
 		a.gpuBusy = true
+
 	}
 	if previous != nil {
 		previous.cancel()
@@ -191,6 +199,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		if gpu {
 			a.gpuBusy = false
+			a.gpuName = ""
 		}
 		if a.active[uid] == current {
 			delete(a.active, uid)
@@ -203,7 +212,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		left, ok := a.reserveStream(uid, limit, channels, gpu, usageDay())
 		if !ok {
 			if left < 0 {
-				fail("Monatslimit für Modal T4 erreicht. Ohne Stimmtrennung neu starten.")
+				fail("Monatslimit für Modal GPU erreicht. Ohne Stimmtrennung neu starten.")
 			} else {
 				fail("Tageslimit erreicht oder Zähler nicht verfügbar.")
 			}
@@ -319,6 +328,10 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 				room.clock(m.Seconds)
 			}
 		case reason := <-ended:
+			if msg, ok := reason.(modalError); ok {
+				fail(msg.Error())
+				return
+			}
 			if reason == errSeparator {
 				fail("Stimmtrennung nicht verfügbar oder zu langsam. Gespräch beendet.")
 				return

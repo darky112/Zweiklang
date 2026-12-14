@@ -21,7 +21,7 @@ def main():
         sock.bind(("127.0.0.1", 0))
         sock.listen()
         print(sock.getsockname()[1], flush=True)
-        config = uvicorn.Config(service(Synthetic()), interface="asgi3", ws="websockets-sansio",
+        config = uvicorn.Config(service(Synthetic(), "NVIDIA L4"), interface="asgi3", ws="websockets-sansio",
                                 log_level="error", access_log=False)
         uvicorn.Server(config).run(sockets=[sock])
 
