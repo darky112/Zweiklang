@@ -129,6 +129,12 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	shared := r.URL.Query().Get("shared") == "1"
 	gpu := r.URL.Query().Get("gpu") == "1"
 	check := shared && r.URL.Query().Get("check") == "1"
+	noise := r.URL.Query().Get("noise")
+	if (noise != "off" && noise != "standard" && noise != "ai" && noise != "") || noise == "ai" && (!gpu || check) {
+		a.mu.Unlock()
+		fail("KI-Filter benötigt die freigegebene Modal-Stimmtrennung. Bitte Modus prüfen.")
+		return
+	}
 	duration := a.duration
 	var current *activeStream
 	channels := 1
@@ -142,7 +148,11 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 			fail("Modal-Test nicht freigegeben. Bitte neu laden.")
 			return
 		}
-		stt = modalTranscriber{config: cfg, next: deepgram{pauseMS: pause, key: a.keys.deep, multichannel: true}, onDevice: func(name string) {
+		var filter *guidedFilter
+		if noise == "ai" {
+			filter = &guidedFilter{strength: a.noiseStrength}
+		}
+		stt = modalTranscriber{filter: filter, config: cfg, next: deepgram{pauseMS: pause, key: a.keys.deep, multichannel: true}, onDevice: func(name string) {
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if a.active[uid] == current {
@@ -238,7 +248,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	if shared {
 		input = make(chan []byte, 50)
 		host := &seat{id: 1, name: "Gastgeber", approved: true, microphone: microphone{frames: input}}
-		room = &sharedRoom{ctx: ctx, cancel: cancel, app: a, mode: mode, gpu: gpu, check: check, seats: []*seat{host}, next: 1, updates: make(chan struct{}, 1)}
+		room = &sharedRoom{ctx: ctx, cancel: cancel, app: a, mode: mode, gpu: gpu, noise: noise, check: check, seats: []*seat{host}, next: 1, updates: make(chan struct{}, 1)}
 		defer room.close()
 		updates = room.updates
 		if r.URL.Query().Get("listen") == "1" {

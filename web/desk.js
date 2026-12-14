@@ -84,6 +84,8 @@ function initDesk(s) {
   $('mute').onclick = () => {
     if (s !== current || !s.media || !s.ready) return
     s.muted = !s.muted
+    $('audioWarning').hidden = true
+    s.levels = new InputLevels()
     s.lastAudio = performance.now()
     for (const track of s.media.getAudioTracks()) track.enabled = !s.muted
     command(s.muted ? 'mute' : 'unmute')

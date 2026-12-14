@@ -74,6 +74,7 @@ type sharedRoom struct {
 	mode            string
 	check           bool
 	gpu             bool
+	noise           string
 	elapsed, lastID int64
 	seconds         int
 }
@@ -90,6 +91,11 @@ func (r *sharedRoom) rotate() invitation {
 	inv := invitation{Type: "invite"}
 	if !r.locked && r.ctx.Err() == nil {
 		r.token = rand.Text()
+		if r.noise == "ai" {
+			r.token = "ai-" + r.token
+		} else if r.noise == "off" {
+			r.token = "off-" + r.token
+		}
 		if r.gpu {
 			r.token = "gpu-" + r.token
 		}

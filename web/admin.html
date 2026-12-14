@@ -196,6 +196,12 @@
     <option value="table" {{if eq .Mode "table"}}selected{{end}}>Lokale Stimmtrennung · experimentell</option>
    </select></label>
    <small>Für mehrere Telefone „Live“ wählen und auf der Startseite den gemeinsamen Tisch aktivieren. Ein Audiokanal pro Tisch. Beide Live-Modi benötigen HTTPS und beide API-Zugänge. Lokale Stimmtrennung am Einzelgerät benötigt einen separaten Dienst und vier Kanäle.</small>
+   <label>KI-Rauschunterdrückung<select name="noise_strength">
+    <option value="1" {{if eq .NoiseStrength 1}}selected{{end}}>Sanft · leise Stimmen schonen</option>
+    <option value="0" {{if eq .NoiseStrength 0}}selected{{end}}>Ausgewogen</option>
+    <option value="2" {{if eq .NoiseStrength 2}}selected{{end}}>Stark · mehr Dämpfung</option>
+   </select></label>
+   <small>Gilt ab dem nächsten Gespräch im KI-Modus für alle vier Modal-Spuren. Starke Dämpfung kann leise Wörter verschlucken. Den Standardfilter steuert der Browser.</small>
    <label>Sprechpause bis zum Satzende<select name="pause_ms">
     <option value="0" {{if eq .PauseMS 0}}selected{{end}}>Automatisch · 800 ms / getrennt 300 ms</option>
     <option value="400" {{if eq .PauseMS 400}}selected{{end}}>Schnell · 400 ms</option>

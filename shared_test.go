@@ -159,10 +159,10 @@ func TestTableAdmissionAndSharedTranslation(t *testing.T) {
 
 func TestTableCheckAndRotation(t *testing.T) {
 	f := fixtureFor(t)
-	host := tableDial(t, f, "/stream?shared=1&check=1")
+	host := tableDial(t, f, "/stream?shared=1&check=1&noise=off")
 	link := takePacket(t, host, "invite").Link
 	takePacket(t, host, "ready")
-	if !strings.Contains(link, "#test-") || len(f.stt) != 0 {
+	if !strings.Contains(link, "#test-off-") || len(f.stt) != 0 {
 		t.Fatal("check used provider")
 	}
 	host.WriteJSON(control{Type: "lock"})

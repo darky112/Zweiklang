@@ -140,7 +140,7 @@ func TestT4Loopback(t *testing.T) {
 		done := make(chan error, 1)
 		device := make(chan string, 1)
 		go func() {
-			done <- runModal(stream, ws, got, streamSpec{pairs[0], rate}, audio, make(chan event, 1), func(name string) { device <- name })
+			done <- runModal(stream, ws, got, streamSpec{pairs[0], rate}, audio, make(chan event, 1), func(name string) { device <- name }, &guidedFilter{})
 		}()
 		if receive(t, device) != "NVIDIA L4" {
 			t.Fatal("device")

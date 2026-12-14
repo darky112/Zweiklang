@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f7f6f1">
 <title>Zweiklang · Live-Dolmetscher</title>
 <link rel="stylesheet" href="/web/style.css">
-{{if or .Signed .Guest}}<script defer src="/web/desk.js"></script>{{end}}
+{{if or .Signed .Guest}}<script defer src="/web/noise.js"></script><script defer src="/web/desk.js"></script>{{end}}
 {{if .Guest}}<script defer src="/web/guest.js"></script>{{else if .Signed}}<script defer src="/web/app.js"></script>{{end}}
 </head>
 <body data-mode="{{if .Demo}}demo{{else if .Table}}table{{else}}live{{end}}" data-reversed="{{.Reversed}}">
@@ -30,6 +30,7 @@
   </div>
   <small>Mit Mikrofon kann dein Ton auch bei Tabwechsel oder gesperrtem Bildschirm übertragen werden. „Verlassen“ beendet die Verbindung.</small>
   <div id="proof" hidden>Zeige dem Gastgeber diesen Code <strong id="digits"></strong></div>
+  {{template "quality" .}}
   <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span><span id="timeLeft"></span></div>
   <p id="feedback" role="alert" hidden></p>
   <div class="controls">
@@ -104,6 +105,24 @@
    </div>
   </div>
   <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span><span id="timeLeft"></span></div>
+  <div id="noiseOptions">
+   <label for="noise">Rauschunterdrückung</label>
+   <select id="noise" autocomplete="off">
+    <option value="off">Aus</option>
+    <option value="standard" selected>Standard</option>
+    {{if .GPU}}<option value="ai">KI · Modal GPU</option>{{end}}
+   </select>
+   <small id="noiseHelp"></small>
+   <label class="check" id="compareOption" hidden><input type="checkbox" id="compare" autocomplete="off">Filter vergleichen</label>
+  </div>
+  <div id="comparison" hidden>
+   <strong id="trialTitle"></strong>
+   <p id="trialText"></p>
+   <small id="trialHelp"></small>
+   <div id="trialScores"></div>
+   <button class="link" id="cancelTrial" hidden>Vergleich schließen</button>
+  </div>
+  {{template "quality" .}}
   <small id="micHint">Auch bei Tabwechsel oder Bildschirmsperre kann dein Mikrofon weiter senden. „Stopp“ oder „Tisch beenden“ beendet die Übertragung.</small>
   <div id="warmup" hidden>
    <div><strong>Bitte noch warten</strong><span id="elapsed" role="timer"></span></div>
@@ -186,4 +205,9 @@
   <button id="larger" aria-label="Schrift vergrößern">A+</button>
  </div>
 </div>
+{{end}}
+
+{{define "quality"}}
+<small id="appliedNoise" hidden></small>
+<p id="audioWarning" role="status" hidden></p>
 {{end}}

@@ -27,10 +27,11 @@ type options struct {
 	Minutes, Daily   int
 	Paused, Reversed bool
 	PauseMS          int
+	NoiseStrength    int
 }
 
 func (a *app) options() options {
-	return options{a.mode, int(a.duration / time.Minute), a.daily / 60, a.paused, a.reversed, a.pauseMS}
+	return options{a.mode, int(a.duration / time.Minute), a.daily / 60, a.paused, a.reversed, a.pauseMS, a.noiseStrength}
 }
 
 func (k providerKeys) adapters(mode, origin string, pause int) (Transcriber, Translator, error) {
@@ -68,6 +69,7 @@ func validDeepKey(key string) bool {
 func (a *app) applyOptions(o options, keys providerKeys, t Transcriber, m Translator) {
 	a.mode = o.Mode
 	a.pauseMS = o.PauseMS
+	a.noiseStrength = o.NoiseStrength
 	a.duration = time.Duration(o.Minutes) * time.Minute
 	a.daily = o.Daily * 60
 	a.paused = o.Paused
@@ -78,6 +80,9 @@ func (a *app) applyOptions(o options, keys providerKeys, t Transcriber, m Transl
 
 func (a *app) loadSettings() error {
 	o := a.options()
+	if err := a.db.QueryRow("SELECT coalesce((SELECT strength FROM noise_profile WHERE id=1),0)").Scan(&o.NoiseStrength); err != nil {
+		return storageError
+	}
 	if err := a.db.QueryRow("SELECT coalesce((SELECT ms FROM speech_profile WHERE id=1),0)").Scan(&o.PauseMS); err != nil {
 		return storageError
 	}
@@ -120,7 +125,7 @@ func (a *app) loadSettings() error {
 }
 
 func (o options) valid() bool {
-	return (o.PauseMS == 0 || o.PauseMS == 400 || o.PauseMS == 800 || o.PauseMS == 1200) && (o.Mode == "demo" || o.Mode == "live" || o.Mode == "table") && o.Minutes >= 1 && o.Minutes <= 120 && o.Daily >= 1 && o.Daily <= 1440
+	return o.NoiseStrength >= 0 && o.NoiseStrength <= 2 && (o.PauseMS == 0 || o.PauseMS == 400 || o.PauseMS == 800 || o.PauseMS == 1200) && (o.Mode == "demo" || o.Mode == "live" || o.Mode == "table") && o.Minutes >= 1 && o.Minutes <= 120 && o.Daily >= 1 && o.Daily <= 1440
 }
 
 const (

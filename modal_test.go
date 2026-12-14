@@ -115,7 +115,9 @@ func TestModalBinaryTransport(t *testing.T) {
 			}
 			got := make(captureTrack, 1)
 			done := make(chan error, 1)
-			go func() { done <- runModal(ctx, ws, got, streamSpec{pairs[0], 48000}, audio, make(chan event, 1), nil) }()
+			go func() {
+				done <- runModal(ctx, ws, got, streamSpec{pairs[0], 48000}, audio, make(chan event, 1), nil, nil)
+			}()
 			if bad {
 				if receive(t, done) != errSeparator || len(got) > 0 {
 					t.Fatal("invalid reply forwarded")

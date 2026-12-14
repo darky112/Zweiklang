@@ -57,7 +57,10 @@ func (a *app) modify(actor int64, token string, r *http.Request) (string, error)
 	var blob []byte
 	var err error
 	if action == "settings" {
-		opts = options{f.Get("mode"), number(f.Get("minutes")), number(f.Get("daily")), f.Get("paused") == "on", f.Get("order") == "ru-de", opts.PauseMS}
+		opts = options{f.Get("mode"), number(f.Get("minutes")), number(f.Get("daily")), f.Get("paused") == "on", f.Get("order") == "ru-de", opts.PauseMS, opts.NoiseStrength}
+		if f.Has("noise_strength") {
+			opts.NoiseStrength = number(f.Get("noise_strength"))
+		}
 		if f.Has("pause_ms") {
 			opts.PauseMS = number(f.Get("pause_ms"))
 		}
@@ -116,6 +119,9 @@ func (a *app) modify(actor int64, token string, r *http.Request) (string, error)
 		_, err = tx.Exec("INSERT OR REPLACE INTO preferences VALUES(1,?,?,?,?,?)", opts.Mode, opts.Minutes, opts.Daily, opts.Paused, opts.Reversed)
 		if err == nil {
 			_, err = tx.Exec("INSERT OR REPLACE INTO speech_profile(id,ms) VALUES(1,?)", opts.PauseMS)
+		}
+		if err == nil {
+			_, err = tx.Exec("INSERT OR REPLACE INTO noise_profile(id,strength) VALUES(1,?)", opts.NoiseStrength)
 		}
 	case "secret":
 		target = 0

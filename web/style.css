@@ -56,6 +56,16 @@ small,.tip {font-size:.87rem;color:var(--muted)}
 #swap {font-size:1.6rem;line-height:1;color:var(--teal);padding:0;width:46px;background:none;border:0}
 #notice {color:var(--muted);font-size:.95rem;margin-top:18px}
 #micHint {display:block;margin-bottom:12px}
+#noiseOptions {display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;margin-bottom:14px}
+#noiseOptions label {font-weight:600;font-size:.94rem;overflow-wrap:anywhere;min-width:0}
+#noise {font-size:16px;max-width:42vw;padding:8px}
+#noiseHelp,#compareOption {grid-column:1/-1}
+#appliedNoise {display:block;margin:8px 0;color:var(--teal)}
+#audioWarning,#comparison {padding:12px 14px;border-radius:14px;margin-bottom:12px;background:#fff3d9;color:#704611}
+#comparison {background:#e8f4ef;color:var(--ink)}
+#trialText {margin:8px 0;font-size:1.12rem}
+#trialScores {margin-top:8px;font-size:.94rem;font-variant-numeric:tabular-nums}
+#trialScores p {border-top:1px solid #bbdacf;padding-top:6px;margin-top:6px}
 .room ~ .version {display:block;position:static;text-align:right;max-width:720px;margin:12px auto}
 .check {gap:10px;min-height:44px;font-weight:600;color:var(--ink);margin-top:8px;cursor:pointer}
 .check input {min-height:0;width:22px;height:22px;accent-color:var(--teal);margin:0}

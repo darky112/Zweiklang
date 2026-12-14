@@ -10,6 +10,28 @@ Der [Ubuntu-Assistent für Modal](separator/MODAL.md#einrichtung-auf-dem-ubuntu-
 
 Für den optionalen [Test der Stimmtrennung auf einer Modal GPU](separator/MODAL.md) ab v0.5.1 bleibt Ubuntu der Hauptserver. Nur die Modellrechnung läuft extern. Der Test ist standardmäßig deaktiviert und erfordert eine separate Freischaltung. Vor einem echten Gespräch die zusätzliche Verarbeitung mit allen Beteiligten klären.
 
+## Rauschunterdrückung ab v0.7.0
+
+Vor dem Start auf dem Hauptgerät auswählen. Die Einladung übernimmt die Einstellung für Gastmikrofone. In der Demo erscheinen die lokalen Optionen erst mit aktiviertem Mikrofontest.
+
+| Modus | Wirkung |
+|---|---|
+| Aus | Fordert beim Browser die Abschaltung der Rauschunterdrückung an. Keine zusätzliche Filterung durch Zweiklang. |
+| Standard | Fordert den Browserfilter an. Wenn das Gerät ihn nicht bestätigt, dämpft ein Hochpass bei 85 Hz tiefe Störgeräusche. |
+| KI · Modal GPU | Nur für Admins im Live-Modus mit konfigurierter Modal-GPU. Aktiviert die kostenpflichtige Stimmtrennung mit vier Kanälen. Fordert den Browserfilter aus. |
+
+Die Anzeige nennt die vom Browser bestätigte Einstellung, sofern verfügbar. Manche Geräte können die Anforderung ignorieren. Die Hinweise zu leisen Signalen und möglicher Übersteuerung bewerten den Pegel am jeweiligen Gerät vor der Übertragung. Auch leises Hintergrundrauschen kann einen Hinweis auslösen.
+
+Für KI nutzt der VPS die vorhandenen Modal-Ausgaben. Er misst die Energie des Mikrofons in vier Frequenzbändern und gleicht die 400 ms Vorlauf des Modells aus. Wenn alle vier KI-Spuren still sind, aktualisiert er den geschätzten Rauschpegel. Nach mindestens fünf solchen 20-ms-Fenstern dämpft er leise Bandanteile pro Sprachspur vor Deepgram. Bei durchgehender Sprache fehlen eventuell Messfenster. Leise Wörter können verloren gehen. Die Filterung benötigt kein neues Modal-Deployment. **Admin → Betrieb → KI-Rauschunterdrückung** bietet Sanft, Ausgewogen (Vorgabe) und Stark. Die Einstellung gilt für neue KI-Gespräche.
+
+### Vergleich mit demselben Testsatz
+
+1. Im Live-Modus am Einzelgerät Standard oder KI wählen und **Filter vergleichen** aktivieren. Vorher Einverständnis und Budget prüfen. Beide Durchgänge nutzen die gewählten externen Dienste. Für KI läuft die GPU in beiden Durchgängen.
+2. **A ohne Filter starten**, auf Live warten, zwei Sekunden Raumgeräusch zulassen, den angezeigten deutschen Satz einmal vorlesen. Übersetzung abwarten, dann stoppen.
+3. **B mit Filter starten** und mit derselben Stimme, Entfernung und Geräuschquelle wiederholen. Keine weiteren Sprecher während des Vergleichs. Bei ganz ausgebliebener Erkennung den Durchgang wiederholen.
+4. Die App vergleicht den erkannten Originaltext lokal mit dem Testsatz. Großschreibung und Satzzeichen bleiben unberücksichtigt. Wortänderungen, Auslassungen und Einfügungen senken die Übereinstimmung. 100 % bedeutet identische Wortfolge. Die Zahl misst weder Übersetzungsqualität noch die Genauigkeit in einer Diskussion. Mehrmals mit verschiedenen Abständen und leisen Stimmen testen. Bei identischen Browser-Einstellungen die Angaben zur tatsächlich aktiven Filterung beachten.
+5. Am iPhone in Safari über WLAN und Mobilfunk kontrollieren, dass Stopp den Mikrofonzugriff beendet, dass am gemeinsamen Tisch die Gastgeräte denselben Modus anfordern und dass der reine Mikrofontest keine GPU startet. Für Warnungen mit normaler Stimme den Abstand variieren. Keine absichtlich lauten Geräusche erzeugen.
+
 ## Gemeinsamer Tisch ab Version 0.5.0
 
 1. Nur der Gastgeber meldet sich an. Einverständnis aller Anwesenden einholen. Darauf hinweisen, dass freigegebene Mikrofone beim Tabwechsel oder Sperren des Geräts weiter senden können. Am iPhone die HTTPS-Adresse verwenden. Lokal können getrennte Browserfenster am selben Computer über localhost testen.

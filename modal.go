@@ -30,6 +30,7 @@ func modalEnabled() bool {
 }
 
 type modalTranscriber struct {
+	filter   *guidedFilter
 	config   modalSettings
 	next     Transcriber
 	onDevice func(string)
@@ -116,10 +117,10 @@ func (t modalTranscriber) Run(parent context.Context, s streamSpec, audio <-chan
 	if err != nil {
 		return err
 	}
-	return runModal(parent, ws, t.next, s, audio, out, t.onDevice)
+	return runModal(parent, ws, t.next, s, audio, out, t.onDevice, t.filter)
 }
 
-func runModal(parent context.Context, ws *websocket.Conn, next Transcriber, s streamSpec, audio <-chan []byte, out chan<- event, report func(string)) error {
+func runModal(parent context.Context, ws *websocket.Conn, next Transcriber, s streamSpec, audio <-chan []byte, out chan<- event, report func(string), filter *guidedFilter) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	defer ws.Close()
@@ -130,7 +131,11 @@ func runModal(parent context.Context, ws *websocket.Conn, next Transcriber, s st
 		return errSeparator
 	}
 	return runBlocks(ctx, s, audio, out, next, func(block []byte) ([]byte, error) {
-		return modalExchange(ws, block, outputSize, outputSize, 1500*time.Millisecond)
+		reply, err := modalExchange(ws, block, outputSize, outputSize, 1500*time.Millisecond)
+		if err == nil && filter != nil {
+			filter.process(block, reply)
+		}
+		return reply, err
 	})
 }
 

@@ -27,10 +27,54 @@ $('left').onchange = () => setPair($('left').value,$('right').value)
 $('swap').onclick = () => setPair($('right').value,$('left').value)
 
 let current = null
+let trial = null
 initReading(names)
+function noiseOptions(shared,check) {
+  const mode = $('noise').value
+  const comparing = !!trial || $('compare').checked
+  $('noiseOptions').hidden = !!current || !!trial || (demo && !check && !$('micCheck').checked)
+  $('noiseHelp').textContent = mode === 'ai'
+    ? 'Die KI trennt Stimmen. In Sprechpausen lernt der Server das Rauschen. Leise Wörter können verloren gehen. Modal und vier Audiokanäle kosten zusätzlich.'
+    : mode === 'standard' ? 'Browserfilter für gleichmäßige Geräusche. Falls nicht bestätigt, dämpft ein Hochpass tiefe Störgeräusche.'
+    : 'Browserfilter wird ausgeschaltet, soweit das Gerät es zulässt. Kein zusätzlicher Filter.'
+  $('compareOption').hidden = demo || shared || mode === 'off'
+  if (!trial && $('compareOption').hidden) $('compare').checked = false
+  const visible = !!trial || $('compare').checked
+  $('comparison').hidden = !visible
+  $('cancelTrial').hidden = !!current || !trial
+  if (!visible) return
+  const round = trial?.scores.length || 0
+  const label = (trial?.mode || mode) === 'ai' ? 'KI' : 'Standard'
+  $('trialTitle').textContent = ['A · Ohne Filter','B · ' + label,'Vergleich abgeschlossen'][round]
+  $('trialText').textContent = round < 2 ? trialPhrase : 'Wortübereinstimmung mit dem Testsatz'
+  $('trialHelp').textContent = round < 2
+    ? 'Nach „Live“ kurz still sein, den Satz einmal vorlesen, die Übersetzung abwarten und stoppen. Beide Durchgänge nutzen den normalen Live-Tarif. Abstand und Umgebung gleich lassen.'
+    : 'Höher ist besser. Verglichen wird nur der erkannte deutsche Text. Zwei getrennte Aufnahmen können unterschiedlich ausfallen.'
+  if (round < 2 && comparing) $('start').querySelector('span').textContent = round ? 'B mit Filter starten' : 'A ohne Filter starten'
+  if (trial) {
+    for (const id of ['shared','gpu','noise','left','right','swap']) if ($(id)) $(id).disabled = true
+    $('start').hidden = !!current || round === 2
+    $('trialScores').replaceChildren(...trial.scores.map((v,i) =>
+      element('p','',(i?'B':'A') + ' · ' + v.label + ' · ' + v.score + ' % · ' + v.count + ' Abschnitte')))
+  }
+}
+function closeTrial() {
+  trial = null
+  $('compare').checked = false
+  $('trialScores').replaceChildren()
+  if ($('gpu')) $('gpu').checked = false
+  if ($('noise').value === 'ai') $('noise').value = 'standard'
+}
+$('cancelTrial').onclick = () => { closeTrial(); status('Bereit') }
+$('compare').onchange = setupDesk
+$('noise').onchange = () => {
+  if ($('noise').value === 'ai') $('gpu').checked = true
+  setupDesk()
+}
 function setupDesk() {
   const shared = $('shared').checked
   const check = shared && $('soundTest').checked
+  if (check && $('noise').value === 'ai') $('noise').value = 'standard'
   $('tableOptions').hidden = !shared
   $('processing').hidden = check
   const gpu = !check && !!$('gpu')?.checked
@@ -44,10 +88,14 @@ function setupDesk() {
     : 'Gäste scannen den QR-Code und zeigen dir ihren Code. Alle freigegebenen Mikrofone senden an den Server. Er wählt automatisch ein Gerät aus. ' +
       (gpu ? 'Die Stimmtrennung arbeitet mit dem Ton dieses Geräts.' : 'Bitte nacheinander sprechen.')
   $('start').querySelector('span').textContent = check ? 'Mikrofone testen' : shared ? 'Tisch öffnen' : 'Live-Übersetzung starten'
+  noiseOptions(shared,check)
 }
 $('shared').onchange = $('soundTest').onchange = setupDesk
 if ($('micCheck')) $('micCheck').onchange = setupDesk
-if ($('gpu')) $('gpu').onchange = setupDesk
+if ($('gpu')) $('gpu').onchange = () => {
+  if (!$('gpu').checked && $('noise').value === 'ai') $('noise').value = 'standard'
+  setupDesk()
+}
 setupDesk()
 const noReply = 'Keine Antwort von Zweiklang. Bitte die Internetverbindung prüfen und neu starten.'
 const permission = 'Bitte in Safari unter „Website-Einstellungen“ das Mikrofon erlauben und erneut starten.'
@@ -63,12 +111,12 @@ function status(state, detail = '') {
   $('status').classList.toggle('on', !!current?.ready)
   $('start').hidden = live
   $('start').querySelector('span').textContent = state === 'Pausiert' ? 'Fortsetzen' : 'Live-Übersetzung starten'
-  if (state !== 'Pausiert') setupDesk()
-  $('pause').hidden = !current?.ready || current.shared
+  $('pause').hidden = !current?.ready || current.shared || !!trial
   $('stop').textContent = live && !current.ready ? 'Start abbrechen' : current?.shared ? 'Tisch beenden' : '■  Stopp'
   $('stop').hidden = !live && state !== 'Pausiert'
   $('notice').hidden = live
-  for (const id of ['left','right','swap','micCheck','shared','soundTest','hostName','gpu']) if ($(id)) $(id).disabled = live || state === 'Pausiert'
+  for (const id of ['left','right','swap','micCheck','shared','soundTest','hostName','gpu','noise','compare']) if ($(id)) $(id).disabled = live || state === 'Pausiert'
+  if (state !== 'Pausiert') setupDesk()
 }
 function stopMedia(media) { media?.getTracks().forEach(track => track.stop()) }
 function retire(card) {
@@ -80,7 +128,12 @@ function retire(card) {
 }
 function finish(state, detail) {
   const s = current
-  if ($('gpu') && state !== 'Pausiert') $('gpu').checked = false
+  if (trial && state === 'Gestoppt' && s?.ready && s.cards.size) {
+    const text = [...s.cards].sort((a,b)=>a[0]-b[0]).map(([,card])=>card.querySelector('.original').textContent).join(' ')
+    trial.scores.push({label:s.filterLabel,score:phraseScore(text),count:s.cards.size})
+  }
+  if (!trial && state !== 'Pausiert' || state === 'Abgemeldet') closeTrial()
+  resetInput()
   $('rename').close()
   for (const button of $('history').querySelectorAll('button.voice')) button.replaceWith(button.textContent)
   clearDesk()
@@ -111,7 +164,7 @@ function showReport(s) {
   const seconds = ms => ms < 0 ? '–' : (ms/1000).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' s'
   const percent = 100*p.Fast/p.Total
   $('reportRate').textContent = percent.toLocaleString('de-DE',{maximumFractionDigits:1}) + ' % in ≤ 3 s'
-  $('reportMeta').textContent = [s.shared ? 'Tisch' : 'Einzelgerät',s.device || (s.gpu ? 'Modal' : ''), p.Total + (p.Total === 1 ? ' Abschnitt' : ' Abschnitte')].filter(Boolean).join(' · ')
+  $('reportMeta').textContent = [s.shared ? 'Tisch' : 'Einzelgerät',s.device || (s.gpu ? 'Modal' : ''),s.filterLabel,p.Total + (p.Total === 1 ? ' Abschnitt' : ' Abschnitte')].filter(Boolean).join(' · ')
   $('speed').value = percent
   $('fastCount').textContent = p.Fast + ' von ' + p.Total + ' in ≤ 3 s'
   $('median').textContent = seconds(p.Median)
@@ -271,6 +324,10 @@ async function start() {
   s.shared = $('shared').checked
   s.check = s.shared && $('soundTest').checked
   s.gpu = !s.check && !!$('gpu')?.checked
+  if (!demo && !s.shared && $('compare').checked && !trial) trial = {mode:$('noise').value,scores:[]}
+  if (trial?.scores.length === 2) return
+  s.noise = trial && !trial.scores.length ? 'off' : $('noise').value
+  if (s.check && s.noise === 'ai') s.noise = 'off'
   s.id = 1
   current = s
   $('report').hidden = true
@@ -284,7 +341,7 @@ async function start() {
         return fail('Mikrofon nicht verfügbar. Bitte aktuelles Safari und HTTPS verwenden.')
       s.ctx = new AudioContext()
       const resume = s.ctx.resume()
-      const capture = navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false}).then(media => {
+      const capture = navigator.mediaDevices.getUserMedia(micConstraints(s.noise)).then(media => {
         if (current !== s) return stopMedia(media)
         s.media = media
         if (s.gpu) {
@@ -293,6 +350,7 @@ async function start() {
         }
         s.startup = setTimeout(() => fail(s.gpu ? 'GPU-Start dauert zu lange. Bitte später erneut versuchen.' : 'Audio startet nicht. Bitte Mikrofon erneut freigeben.'), s.gpu ? 275000 : 12000)
         const track = media.getAudioTracks()[0]
+        watchInput(s,track)
         track.onended = track.onmute = () => fail('Das Gerät hat das Mikrofon unterbrochen. Bitte entsperren und erneut starten.')
         status(s.gpu ? 'Modal GPU startet …' : 'Startet')
       })
@@ -306,6 +364,7 @@ async function start() {
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     url.search = new URLSearchParams({a:s.langs[0], b:s.langs[1], rate,mode:document.body.dataset.mode})
     if (s.gpu) url.searchParams.set('gpu','1')
+    url.searchParams.set('noise',s.noise)
     if (s.shared) {
       url.searchParams.set('shared','1')
       if (s.check) url.searchParams.set('check','1')
@@ -378,10 +437,10 @@ async function start() {
               if (performance.now() - last > 6500) return fail(noReply)
               if (ws.bufferedAmount > rate) return fail('Der Ton staut sich beim Senden. Bitte mit stabilerer Verbindung neu starten.')
               ws.send(data)
+              checkInput(s,data)
               if (!s.shared) showLevel(s,data)
             }
-            s.source = s.ctx.createMediaStreamSource(s.media)
-            s.source.connect(node).connect(s.ctx.destination)
+            connectInput(s,node)
           } catch { return fail('Audio konnte nicht gestartet werden. Bitte erneut freigeben.') }
         }
         s.device = m.GPUName

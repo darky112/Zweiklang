@@ -16,6 +16,7 @@ let current = null
 initReading(names)
 let joined = false
 const soundTest = token.startsWith('test-')
+const noise = invitationNoise(token)
 if (token.startsWith('gpu-')) {
   $('notice').prepend(element('p','','Experiment mit Modal GPU. Audio geht zur Stimmtrennung an Modal im EWR. Temporäre Stimmmerkmale dienen der Zuordnung zu vier Spuren. Stimmen können vertauscht werden.'))
 }
@@ -62,6 +63,7 @@ function retire(card) {
 }
 
 function finish(state, detail = '') {
+  resetInput()
   const s = current
   clearDesk()
   current = null // Invalidate all pending permission, socket and worklet callbacks first.
@@ -148,9 +150,9 @@ function ready(s, ws, rate) {
         s.lastAudio = performance.now()
         if (ws.bufferedAmount > rate || performance.now() - s.last > 6500) return s.fail(interrupted)
         ws.send(data)
+        checkInput(s,data)
       }
-      s.source = s.ctx.createMediaStreamSource(s.media)
-      s.source.connect(node).connect(s.ctx.destination)
+      connectInput(s,node)
     } catch { return s.fail('Audio konnte nicht gestartet werden. Bitte erneut beitreten.') }
   }
   initDesk(s)
@@ -162,7 +164,7 @@ async function join() {
   const name = $('name').value.trim()
   if (!validName(name)) return status('Bereit','Bitte einen Namen mit höchstens 24 Zeichen eingeben.')
   const useMic = $('micCheck').checked
-  const s = {check:soundTest,cards:new Map(), partial:new Map(), useMic, last:performance.now()}
+  const s = {noise,check:soundTest,cards:new Map(), partial:new Map(), useMic, last:performance.now()}
   current = s
   joined = true
   const fail = s.fail = (msg = interrupted) => { if (current === s) finish('Getrennt',msg) }
@@ -175,10 +177,11 @@ async function join() {
       // Ask for the microphone inside the click; audio flows only after approval.
       s.ctx = new AudioContext()
       const resume = s.ctx.resume()
-      const capture = navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false}).then(media => {
+      const capture = navigator.mediaDevices.getUserMedia(micConstraints(s.noise)).then(media => {
         if (current !== s) return stopMedia(media)
         s.media = media
         const track = media.getAudioTracks()[0]
+        watchInput(s,track)
         track.onended = track.onmute = () => fail('Mikrofon unterbrochen. Bitte erneut beitreten.')
       })
       await Promise.all([resume, capture, s.ctx.audioWorklet.addModule('/web/pcm.js')])
