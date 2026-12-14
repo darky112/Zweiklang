@@ -46,7 +46,8 @@ function setupDesk() {
 $('shared').onchange = $('soundTest').onchange = setupDesk
 if ($('gpu')) $('gpu').onchange = setupDesk
 setupDesk()
-const interrupted = 'Verbindung unterbrochen. Bitte neu starten und das Mikrofon bei Bedarf erneut erlauben.'
+const background = 'Zweiklang war nicht mehr sichtbar. Bitte die Seite beim nächsten Start im Vordergrund lassen.'
+const noReply = 'Keine Antwort von Zweiklang. Bitte die Internetverbindung prüfen und neu starten.'
 const permission = 'Bitte in Safari unter „Website-Einstellungen“ das Mikrofon erlauben und erneut starten.'
 function status(state, detail = '') {
   $('state').textContent = state
@@ -122,11 +123,11 @@ $('clear').onclick = clearHistory
 $('pause').onclick = () => finish('Pausiert')
 $('stop').onclick = () => finish('Gestoppt')
 $('logout').onsubmit = () => { finish('Abgemeldet'); clearHistory() }
-function interrupt() { if (current) finish('Unterbrochen', interrupted) }
-window.addEventListener('offline', interrupt)
-window.addEventListener('pagehide', () => { interrupt(); clearHistory() })
+function interrupt(reason) { if (current) finish('Unterbrochen', reason) }
+window.addEventListener('offline', () => interrupt('Das Gerät meldet keine Internetverbindung. Sobald es wieder online ist, bitte neu starten.'))
+window.addEventListener('pagehide', () => { interrupt(background); clearHistory() })
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
-document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt() })
+document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt(background) })
 
 function element(tag, cls, value, lang) {
   const el = document.createElement(tag)
@@ -256,7 +257,7 @@ async function start() {
   s.gpu = !s.check && !!$('gpu')?.checked
   s.id = 1
   current = s
-  const fail = (msg = interrupted) => { if (current === s) finish('Unterbrochen', msg) }
+  const fail = msg => { if (current === s) finish('Unterbrochen', msg) }
   const useMic = s.check || !demo || $('micCheck').checked
   status(useMic ? 'Mikrofon freigeben' : 'Startet')
   let rate = 48000
@@ -295,19 +296,36 @@ async function start() {
     }
     const ws = s.ws = new WebSocket(url)
     let last = performance.now()
+    const warmingUp = () => s.gpu && !s.ready
+    ws.onopen = () => {
+      if (current !== s) return
+      last = performance.now()
+      if (warmingUp()) $('connection').textContent = 'Server verbunden'
+    }
     s.timer = setInterval(() => {
       if (current !== s) return
       if (s.ready && useMic && !s.muted && performance.now() - s.lastAudio > 3500)
         return fail('Kein Mikrofonsignal. Bitte neu starten und das Mikrofon erneut erlauben.')
-      if (performance.now() - last > 7000) return fail()
+      const silence = performance.now() - last
+      // No audio is sent during GPU startup. Keep the live audio cutoff strict.
+      if (warmingUp()) {
+        if (silence > 30000) return fail('Beim GPU-Start kam 30 Sekunden lang keine Antwort von Zweiklang. Bitte die Verbindung prüfen und neu starten.')
+        if (silence > 7000) $('connection').textContent = 'Warte auf Serverantwort …'
+      } else if (silence > 7000) return fail(noReply)
       updateClock(s,{})
       if (ws.readyState === WebSocket.OPEN) ws.send('{"Type":"ping"}')
     },2000)
-    ws.onerror = ws.onclose = () => fail('Verbindung beendet. Neu starten oder Seite zum Anmelden neu laden. Mikrofon ggf. erneut erlauben.')
+    ws.onerror = ws.onclose = () => fail(warmingUp()
+      ? 'Die Verbindung zum Zweiklang-Server wurde während des GPU-Starts geschlossen. Bitte neu starten.'
+      : 'Verbindung beendet. Neu starten oder Seite zum Anmelden neu laden. Mikrofon ggf. erneut erlauben.')
     ws.onmessage = ({data}) => {
       if (current !== s) return
       last = performance.now()
       const m = JSON.parse(data)
+      if (warmingUp() && m.Type === 'alive') {
+        $('connection').textContent = 'Server verbunden'
+        if (m.GPUName) $('state').textContent = m.GPUName + ' · Spracherkennung startet'
+      }
       if (m.Seconds) updateClock(s,m)
       if (m.Type === 'invite') return invitation(s,m)
       if (m.Type === 'roster') return renderRoster(s,m)
@@ -337,7 +355,8 @@ async function start() {
             node.port.onmessage = ({data}) => {
               if (current !== s || s.muted || ws.readyState !== WebSocket.OPEN) return
               s.lastAudio = performance.now()
-              if (ws.bufferedAmount > rate || performance.now() - last > 6500) return fail()
+              if (performance.now() - last > 6500) return fail(noReply)
+              if (ws.bufferedAmount > rate) return fail('Der Ton staut sich beim Senden. Bitte mit stabilerer Verbindung neu starten.')
               ws.send(data)
               if (!s.shared) showLevel(s,data)
             }

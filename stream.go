@@ -276,6 +276,10 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	events := make(chan event, 16)
 	ended := make(chan error, 1)
+	warmingUp := gpu
+	if warmingUp && !send(message{Type: "alive", Seconds: available()}) {
+		return
+	}
 	go func() { ended <- stt.Run(ctx, spec, audio, events) }()
 	c := newConversation(spec.pair)
 	c.shared = shared
@@ -340,6 +344,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 			return
 		case e := <-events:
 			if e.Ready {
+				warmingUp = false
 				m = message{Type: "ready", Seconds: available()}
 				if gpu {
 					a.mu.Lock()
@@ -391,6 +396,11 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		}
 		if clock != nil && m.Type == "segment" {
 			stats.observe(c.segments[m.ID], m, time.Now())
+		}
+		if warmingUp && m.Type == "alive" {
+			a.mu.Lock()
+			m.GPUName = a.gpuName
+			a.mu.Unlock()
 		}
 		if !send(m) {
 			return

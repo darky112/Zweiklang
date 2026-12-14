@@ -108,8 +108,18 @@ async function test() {
     await gpuPage.click('#start')
     await gpuPage.waitForSelector('#warmup')
     await gpuPage.waitForFunction(() => document.querySelector('#elapsed').textContent === '0:01')
+    // Simulate a 27-second cold start with a gap longer than the old watchdog.
+    const gpuSocket = sockets[1]
+    gpuSocket.send(JSON.stringify({Type:'alive',Seconds:90}))
+    await gpuPage.getByText('Warte auf Serverantwort …',{exact:true}).waitFor({timeout:13000})
+    for (let i=0; i<9; i++) {
+      gpuSocket.send(JSON.stringify({Type:'alive',Seconds:80-2*i,GPUName:i>=7?'NVIDIA L4':''}))
+      await gpuPage.waitForTimeout(2000)
+    }
+    assert.equal(await gpuPage.textContent('#connection'),'Server verbunden')
+    assert.match(await gpuPage.textContent('#state'),/Spracherkennung startet/)
     assert.equal(audioFrames,0)
-    sockets[1].send(JSON.stringify({Type:'ready',GPUName:'NVIDIA L4',Seconds:60}))
+    gpuSocket.send(JSON.stringify({Type:'ready',GPUName:'NVIDIA L4',Seconds:60}))
     await gpuPage.waitForSelector('#signal')
     assert.equal(await gpuPage.textContent('#state'),'Live · NVIDIA L4')
     assert(await gpuPage.isHidden('#warmup'))
@@ -119,6 +129,12 @@ async function test() {
     assert(await gpuPage.isHidden('#signal'))
     const stopped = audioFrames
     await gpuPage.waitForTimeout(300)
+    assert.equal(audioFrames,stopped)
+    await gpuPage.check('#gpu')
+    await gpuPage.click('#start')
+    await gpuPage.waitForSelector('#warmup')
+    await gpuPage.getByText(/30 Sekunden lang keine Antwort/).waitFor({timeout:38000})
+    assert.equal(await gpuPage.textContent('#mic'),'Mikrofon aus')
     assert.equal(audioFrames,stopped)
     await gpuPage.close()
     await page.click('#swap')
