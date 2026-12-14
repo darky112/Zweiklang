@@ -23,6 +23,8 @@ image = (
         "PYANNOTE_METRICS_ENABLED": "0", "HF_HUB_DOWNLOAD_TIMEOUT": "90",
         "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
     })
+    # Modal imports this module again for both prepare and separate.
+    .add_local_file(HERE / "requirements.txt", "/root/requirements.txt")
     .add_local_file(HERE / "worker.py", "/root/worker.py")
     .add_local_file(HERE / "gpu_socket.py", "/root/gpu_socket.py")
 )
