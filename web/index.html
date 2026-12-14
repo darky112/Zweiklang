@@ -28,6 +28,7 @@
    {{else}}<p><b>Externe KI-Dienste</b> verarbeiten die Beiträge in der EU. Audio geht an Deepgram, Text an Google Cloud. Bitte nur mit Zustimmung beitreten.</p>{{end}}
    <small>Der Gastgeber muss dich am Hauptgerät zulassen.</small>
   </div>
+  <small>Mit Mikrofon kann dein Ton auch bei Tabwechsel oder gesperrtem Bildschirm übertragen werden. „Verlassen“ beendet die Verbindung.</small>
   <div id="proof" hidden>Zeige dem Gastgeber diesen Code <strong id="digits"></strong></div>
   <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span><span id="timeLeft"></span></div>
   <p id="feedback" role="alert" hidden></p>
@@ -101,9 +102,10 @@
    </div>
   </div>
   <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span><span id="timeLeft"></span></div>
+  <small>Auch bei Tabwechsel oder Bildschirmsperre kann dein Mikrofon weiter senden. „Stopp“ oder „Tisch beenden“ beendet die Übertragung.</small>
   <div id="warmup" hidden>
    <div><strong>Bitte noch warten</strong><span id="elapsed" role="timer"></span></div>
-   <p>Die Stimmtrennung startet. Bis „Live“ erscheint, sendet dein Mikrofon keinen Ton. Lass diese Seite geöffnet.</p>
+   <p>Die Stimmtrennung startet. Bis „Live“ erscheint, sendet dein Mikrofon keinen Ton. Du kannst den Tab wechseln.</p>
   </div>
   <div id="signal" hidden>
    <span id="signalLabel" role="status">Jetzt sprechen</span>

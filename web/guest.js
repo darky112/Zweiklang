@@ -52,14 +52,6 @@ function status(state, detail = '') {
   $('name').disabled = $('micCheck').disabled = !!current
 }
 
-async function keepScreenOn(s) {
-  if (!navigator.wakeLock) return
-  try {
-    const lock = await navigator.wakeLock.request('screen')
-    if (current === s) s.lock = lock
-    else await lock.release()
-  } catch { /* The browser may refuse in low power mode. */ }
-}
 
 function retire(card) {
   if (!card) return
@@ -147,6 +139,7 @@ function ready(s, ws, rate) {
       node.onprocessorerror = () => s.fail('Audiofehler. Bitte erneut beitreten.')
       node.port.onmessage = ({data}) => {
         if (current !== s || s.muted || ws.readyState !== WebSocket.OPEN) return
+        if (performance.now() - s.lastAudio > 3500) return s.fail("Tonverarbeitung unterbrochen. Bitte erneut beitreten.")
         s.lastAudio = performance.now()
         if (ws.bufferedAmount > rate || performance.now() - s.last > 6500) return s.fail(interrupted)
         ws.send(data)
@@ -206,7 +199,7 @@ async function join() {
       if (s.node && !s.muted && now - s.lastAudio > 3500) return fail('Kein Mikrofonsignal. Bitte erneut beitreten.')
       if (now - s.last > 7000) return fail()
       updateClock(s,{})
-      if (ws.readyState === WebSocket.OPEN) ws.send('{"Type":"ping"}')
+      if (now - s.last > 3000 && ws.readyState === WebSocket.OPEN) ws.send('{"Type":"ping"}')
     },2000)
     ws.onerror = ws.onclose = () => fail('Verbindung beendet. Bitte erneut beitreten oder den QR-Code neu scannen.')
     ws.onmessage = ({data}) => {
@@ -214,6 +207,7 @@ async function join() {
       s.last = performance.now()
       let m
       try { m = JSON.parse(data) } catch { return }
+      replyToHeartbeat(ws,m)
       if (m.Seconds) updateClock(s,m)
       switch (m.Type) {
         case 'error': return finish('Abgelehnt',m.Text)
@@ -241,6 +235,5 @@ $('leave').onclick = () => finish('Verlassen')
 function interrupt() { if (current) finish('Getrennt',interrupted) }
 window.addEventListener('offline',interrupt)
 window.addEventListener('pagehide',() => { interrupt(); $('history').replaceChildren() })
-document.addEventListener('visibilitychange',() => { if (document.hidden) interrupt() })
 if (token) status('Bereit')
 else { status('Kein Einladungslink','Bitte den QR-Code am Hauptgerät scannen.') }

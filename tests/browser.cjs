@@ -18,6 +18,12 @@ async function test() {
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     }
     const state = value => page.locator('#state').getByText(value,{exact:true}).waitFor()
+    // Simulate the visibility event only. Hardware suspension requires an iPhone.
+    const hideTab = (tab, hidden) => tab.evaluate(value => {
+      if (value) Object.defineProperty(document,'hidden',{value:true, configurable:true})
+      else delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+    },hidden)
     let frames = 0
     page.on('websocket', ws => ws.on('framesent', ({payload}) => { if (Buffer.isBuffer(payload)) frames++ }))
     await page.addInitScript(() => {
@@ -110,6 +116,7 @@ async function test() {
     await gpuPage.waitForFunction(() => document.querySelector('#elapsed').textContent === '0:01')
     // Simulate a 27-second cold start with a gap longer than the old watchdog.
     const gpuSocket = sockets[1]
+    await hideTab(gpuPage,true)
     gpuSocket.send(JSON.stringify({Type:'alive',Seconds:90}))
     await gpuPage.getByText('Warte auf Serverantwort …',{exact:true}).waitFor({timeout:13000})
     for (let i=0; i<9; i++) {
@@ -118,6 +125,7 @@ async function test() {
     }
     assert.equal(await gpuPage.textContent('#connection'),'Server verbunden')
     assert.match(await gpuPage.textContent('#state'),/Spracherkennung startet/)
+    await hideTab(gpuPage,false)
     assert.equal(audioFrames,0)
     gpuSocket.send(JSON.stringify({Type:'ready',GPUName:'NVIDIA L4',Seconds:60}))
     await gpuPage.waitForSelector('#signal')
@@ -125,6 +133,11 @@ async function test() {
     assert(await gpuPage.isHidden('#warmup'))
     await gpuPage.waitForFunction(() => document.querySelector('#level').value > 0)
     assert(audioFrames > 0)
+    const beforeHide = audioFrames
+    await hideTab(gpuPage,true)
+    await gpuPage.waitForTimeout(500)
+    assert(audioFrames > beforeHide)
+    await hideTab(gpuPage,false)
     await gpuPage.click('#stop')
     assert(await gpuPage.isHidden('#signal'))
     const stopped = audioFrames
@@ -237,6 +250,14 @@ async function test() {
     await join('Nina',false)
     await page.waitForSelector('#people li:nth-child(4)')
     await page.waitForSelector('#people li.speaking')
+    await hideTab(first,true)
+    await hideTab(page,true)
+    await page.waitForTimeout(9000)
+    await hideTab(page,false)
+    await hideTab(first,false)
+    assert.equal(await page.textContent('#state'),'Mikrofontest')
+    assert.equal(await first.textContent('#state'),'Mikrofontest')
+    assert.equal(await page.locator('#people li').count(),4)
     await page.click('#lock')
     await page.waitForSelector('#invite',{state:'hidden'})
     await first.waitForSelector('#locked')

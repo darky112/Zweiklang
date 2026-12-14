@@ -1,5 +1,27 @@
 'use strict'
-// Shared host/guest controls. Resolve the page's current connection at click time.
+// Shared host/guest controls.
+// Hidden tabs can throttle timers. Reply directly to the server's heartbeat.
+function replyToHeartbeat(ws,m) {
+  if (m.Type === 'alive' && ws.readyState === WebSocket.OPEN) ws.send('{"Type":"ping"}')
+}
+
+async function keepScreenOn(s) {
+  if (!navigator.wakeLock || document.hidden || s.lockPending || (s.lock && !s.lock.released)) return
+  s.lockPending = true
+  try {
+    const lock = await navigator.wakeLock.request('screen')
+    if (current === s && !document.hidden) s.lock = lock
+    else await lock.release()
+  } catch { /* A screen lock is optional, especially in low power mode. */ }
+  finally { s.lockPending = false }
+}
+
+// Visibility alone does not mean that capture or the socket was interrupted.
+// Never reopen a microphone or reconnect a stopped session here.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && current && (current.ready || current.gpu)) keepScreenOn(current)
+})
+
 function command(Type, fields = {}) {
   if (current?.ready && current.ws.readyState === WebSocket.OPEN)
     current.ws.send(JSON.stringify({Type,...fields}))

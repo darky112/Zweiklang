@@ -46,7 +46,6 @@ function setupDesk() {
 $('shared').onchange = $('soundTest').onchange = setupDesk
 if ($('gpu')) $('gpu').onchange = setupDesk
 setupDesk()
-const background = 'Zweiklang war nicht mehr sichtbar. Bitte die Seite beim nächsten Start im Vordergrund lassen.'
 const noReply = 'Keine Antwort von Zweiklang. Bitte die Internetverbindung prüfen und neu starten.'
 const permission = 'Bitte in Safari unter „Website-Einstellungen“ das Mikrofon erlauben und erneut starten.'
 function status(state, detail = '') {
@@ -69,14 +68,6 @@ function status(state, detail = '') {
   for (const id of ['left','right','swap','micCheck','shared','soundTest','hostName','gpu']) if ($(id)) $(id).disabled = live || state === 'Pausiert'
 }
 function stopMedia(media) { media?.getTracks().forEach(track => track.stop()) }
-async function keepScreenOn(s) {
-  if (!navigator.wakeLock) return
-  try {
-    const lock = await navigator.wakeLock.request('screen')
-    if (current === s) s.lock = lock
-    else await lock.release()
-  } catch { /* The browser may refuse in low power mode. */ }
-}
 function retire(card) {
   if (!card) return
   card.querySelector('.choose')?.remove()
@@ -125,9 +116,8 @@ $('stop').onclick = () => finish('Gestoppt')
 $('logout').onsubmit = () => { finish('Abgemeldet'); clearHistory() }
 function interrupt(reason) { if (current) finish('Unterbrochen', reason) }
 window.addEventListener('offline', () => interrupt('Das Gerät meldet keine Internetverbindung. Sobald es wieder online ist, bitte neu starten.'))
-window.addEventListener('pagehide', () => { interrupt(background); clearHistory() })
+window.addEventListener('pagehide', () => { interrupt('Die Seite wurde verlassen. Bitte neu starten.'); clearHistory() })
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
-document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt(background) })
 
 function element(tag, cls, value, lang) {
   const el = document.createElement(tag)
@@ -276,14 +266,14 @@ async function start() {
         }
         s.startup = setTimeout(() => fail(s.gpu ? 'GPU-Start dauert zu lange. Bitte später erneut versuchen.' : 'Audio startet nicht. Bitte Mikrofon erneut freigeben.'), s.gpu ? 275000 : 12000)
         const track = media.getAudioTracks()[0]
-        track.onended = track.onmute = () => fail('Mikrofon unterbrochen. Bitte erneut starten und Zugriff erlauben.')
+        track.onended = track.onmute = () => fail('Das Gerät hat das Mikrofon unterbrochen. Bitte entsperren und erneut starten.')
         status(s.gpu ? 'Modal GPU startet …' : 'Startet')
       })
       await Promise.all([resume, capture, s.ctx.audioWorklet.addModule('/web/pcm.js')])
       if (current !== s) return
       rate = s.ctx.sampleRate
       if (rate < 8000 || rate > 96000 || rate % 50) return fail('Abtastrate wird nicht unterstützt.')
-      s.ctx.onstatechange = () => { if (s.ctx.state !== 'running') fail('Audio unterbrochen. Bitte neu starten und Mikrofon erlauben.') }
+      s.ctx.onstatechange = () => { if (s.ctx.state !== 'running') fail('Der Browser hat die Tonverarbeitung angehalten. Bitte die Seite öffnen und neu starten.') }
     }
     const url = new URL('/stream',location.href)
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -313,7 +303,7 @@ async function start() {
         if (silence > 7000) $('connection').textContent = 'Warte auf Serverantwort …'
       } else if (silence > 7000) return fail(noReply)
       updateClock(s,{})
-      if (ws.readyState === WebSocket.OPEN) ws.send('{"Type":"ping"}')
+      if (silence > 3000 && ws.readyState === WebSocket.OPEN) ws.send('{"Type":"ping"}')
     },2000)
     ws.onerror = ws.onclose = () => fail(warmingUp()
       ? 'Die Verbindung zum Zweiklang-Server wurde während des GPU-Starts geschlossen. Bitte neu starten.'
@@ -326,6 +316,7 @@ async function start() {
         $('connection').textContent = 'Server verbunden'
         if (m.GPUName) $('state').textContent = m.GPUName + ' · Spracherkennung startet'
       }
+      replyToHeartbeat(ws,m)
       if (m.Seconds) updateClock(s,m)
       if (m.Type === 'invite') return invitation(s,m)
       if (m.Type === 'roster') return renderRoster(s,m)
@@ -354,6 +345,7 @@ async function start() {
             node.onprocessorerror = () => fail('Audiofehler. Bitte neu starten.')
             node.port.onmessage = ({data}) => {
               if (current !== s || s.muted || ws.readyState !== WebSocket.OPEN) return
+              if (performance.now() - s.lastAudio > 3500) return fail("Tonverarbeitung unterbrochen. Bitte neu starten.")
               s.lastAudio = performance.now()
               if (performance.now() - last > 6500) return fail(noReply)
               if (ws.bufferedAmount > rate) return fail('Der Ton staut sich beim Senden. Bitte mit stabilerer Verbindung neu starten.')
