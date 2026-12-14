@@ -1,5 +1,55 @@
 'use strict'
 // Shared host/guest controls.
+// Both scripts load after parsing. Resolve the page-specific language list
+// only once its own script has initialized it.
+function initReading(names) {
+  const list = $('history')
+  const panel = document.querySelector('.transcript')
+  const reading = $('reading')
+  for (const [code,name] of names) reading.add(new Option('Nur ' + name,code))
+  const change = fn => {
+    const follow = nearLatest()
+    fn()
+    if (follow) jumpToLatest()
+    else updateJump()
+  }
+  reading.onchange = () => change(() => {
+    for (const card of list.children) filterCard(card)
+  })
+  for (const [id,delta] of [['smaller',-1],['larger',1]]) {
+    $(id).onclick = () => change(() => {
+      const size = Number(panel.dataset.size || 0) + delta
+      panel.dataset.size = size
+      $('smaller').disabled = size === 0
+      $('larger').disabled = size === 2
+    })
+  }
+  $('latest').onclick = jumpToLatest
+  list.addEventListener('scroll',updateJump,{passive:true})
+  window.addEventListener('resize',updateJump)
+}
+
+function filterCard(card) {
+  // Keep the original visible on unresolved cards so errors can be corrected.
+  const language = $('reading').value
+  const lines = [...card.querySelectorAll('p[lang]')]
+  const selected = lines.length === 2 && lines.find(el => el.lang === language)
+  for (const line of lines) {
+    line.hidden = !!selected && line !== selected
+    line.classList.toggle('focused',line === selected)
+  }
+}
+
+function nearLatest() {
+  const list = $('history')
+  return list.scrollHeight - list.scrollTop - list.clientHeight < 48
+}
+function updateJump() { $('latest').hidden = nearLatest() }
+function jumpToLatest() {
+  const list = $('history')
+  list.scrollTop = list.scrollHeight
+  $('latest').hidden = true
+}
 // Hidden tabs can throttle timers. Reply directly to the server's heartbeat.
 function replyToHeartbeat(ws,m) {
   if (m.Type === 'alive' && ws.readyState === WebSocket.OPEN) ws.send('{"Type":"ping"}')
@@ -41,8 +91,7 @@ function initDesk(s) {
     $('mute').textContent = s.muted ? 'Mikro an' : 'Stumm'
     $('mute').setAttribute('aria-pressed',String(s.muted))
   }
-  $('readOptions').hidden = s.check
-  $('reading').onchange = () => { document.body.dataset.reading = $('reading').value }
+  if (!s.check) $('readOptions').hidden = false
   document.querySelector('.transcript').hidden = s.check
   if ($('proof')) $('proof').hidden = true
 }

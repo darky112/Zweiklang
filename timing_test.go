@@ -115,7 +115,10 @@ func TestReportAfterLiveStop(t *testing.T) {
 	takePacket(t, ws, "segment")
 	takePacket(t, ws, "segment")
 	stt.events <- event{Start: 25000, Text: "?", Final: true}
-	takePacket(t, ws, "segment")
+	p := takePacket(t, ws, "segment").Report
+	if p == nil || p.Total != 2 || p.Failed != 1 || p.Fast != 1 || p.P90 != -1 {
+		t.Fatalf("unexpected report before stop: %+v", p)
+	}
 	ws.WriteJSON(control{Type: "stop"})
 	ws.SetReadDeadline(time.Now().Add(3 * time.Second))
 	if _, _, err = ws.ReadMessage(); err == nil {

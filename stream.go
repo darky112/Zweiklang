@@ -396,6 +396,12 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		}
 		if clock != nil && m.Type == "segment" {
 			stats.observe(c.segments[m.ID], m, time.Now())
+			// Stop closes the browser socket immediately. Send the latest
+			// counters with each stable update instead of waiting for Stop.
+			if mode != "demo" && !check {
+				report := stats.summary()
+				m.Report = &report
+			}
 		}
 		if warmingUp && m.Type == "alive" {
 			a.mu.Lock()
@@ -406,6 +412,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if room != nil && (m.Type == "dismiss" || m.Type == "partial" || m.Type == "segment") {
+			m.Report = nil
 			room.publish(m)
 		}
 	}

@@ -41,9 +41,11 @@
  {{template "desk" .}}
  <section class="transcript" aria-labelledby="heading">
   <div class="heading"><h2 id="heading">Verlauf</h2></div>
+  {{template "reading" .}}
   <div id="empty"><p>Hier erscheinen Original und Übersetzung.</p></div>
   <div id="partial" hidden></div>
-  <div id="history" aria-live="polite" aria-relevant="additions text"></div>
+  <div id="history" tabindex="0" aria-label="Gesprächsverlauf" aria-live="polite" aria-relevant="additions text"></div>
+  <div class="jump"><button id="latest" hidden>↓ Zum neuesten Beitrag</button></div>
   <p class="tip">Nur lesen und sprechen, keine Steuerung. Der Verlauf bleibt nur auf dieser Seite.</p>
  </section>
 </main>
@@ -102,7 +104,7 @@
    </div>
   </div>
   <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span><span id="timeLeft"></span></div>
-  <small>Auch bei Tabwechsel oder Bildschirmsperre kann dein Mikrofon weiter senden. „Stopp“ oder „Tisch beenden“ beendet die Übertragung.</small>
+  <small id="micHint">Auch bei Tabwechsel oder Bildschirmsperre kann dein Mikrofon weiter senden. „Stopp“ oder „Tisch beenden“ beendet die Übertragung.</small>
   <div id="warmup" hidden>
    <div><strong>Bitte noch warten</strong><span id="elapsed" role="timer"></span></div>
    <p>Die Stimmtrennung startet. Bis „Live“ erscheint, sendet dein Mikrofon keinen Ton. Du kannst den Tab wechseln.</p>
@@ -121,14 +123,25 @@
   </div>
  </section>
  {{template "desk" .}}
+ <details id="report" class="panel" hidden>
+  <summary>Letztes Gespräch <span id="reportRate"></span></summary>
+  <p id="reportMeta"></p>
+  <div class="rateChart"><progress id="speed" max="100" aria-label="Anteil innerhalb von drei Sekunden"></progress></div>
+  <div class="rateKey"><span id="fastCount"></span><span>Ziel 90 %</span></div>
+  <dl><div><dt>Median</dt><dd id="median"></dd></div><div><dt>90. Perzentil</dt><dd id="p90"></dd></div></dl>
+  <p id="misses"></p>
+  <small>Vom letzten erkannten Wort bis zur ersten Übersetzung am Server. Manuelle Sprachwahl vor dem Ergebnis, Fehler und offene Beiträge verfehlen das Ziel. „–“ bedeutet zu wenige Messwerte. Überhörte Sätze und die Anzeigezeit auf dem Gerät fehlen.</small>
+ </details>
  <section class="transcript" aria-labelledby="heading">
   <div class="heading"><h2 id="heading">Verlauf</h2><button class="link" id="clear" hidden>Leeren</button></div>
+  {{template "reading" .}}
   <div id="empty">
    <svg width="100" height="42" viewBox="0 0 100 42" aria-hidden="true"><path d="M4 20v2m8-5v8m8-13v18m8-10v2m8-13v24m8-29v34m8-23v12m8-9v6m8-15v24m8-20v16m8-11v6m8-4v2" stroke="currentColor" stroke-linecap="round" stroke-width="4"/></svg>
    <p>Hier erscheinen Original und Übersetzung.</p>
   </div>
   <div id="partial" hidden></div>
-  <div id="history" aria-live="polite" aria-relevant="additions text"></div>
+  <div id="history" tabindex="0" aria-label="Gesprächsverlauf" aria-live="polite" aria-relevant="additions text"></div>
+  <div class="jump"><button id="latest" hidden>↓ Zum neuesten Beitrag</button></div>
   <dialog id="rename" aria-labelledby="renameTitle">
    <form method="dialog" id="renameForm">
     <h2 id="renameTitle">Stimme benennen</h2>
@@ -163,7 +176,14 @@
  <ul id="people"></ul>
  <small>Grün markiert das gewählte Mikrofon. Prozent zeigt den Anteil verfügbarer Audioframes. Gleichzeitige Stimmen können sich überdecken.</small>
 </section>
-<label id="readOptions" hidden>Größer anzeigen
- <select id="reading"><option value="">Beide Sprachen</option><option value="de">Deutsch</option><option value="ru">Русский</option></select>
-</label>
+{{end}}
+
+{{define "reading"}}
+<div id="readOptions" hidden>
+ <select id="reading" aria-label="Sprache im Verlauf"><option value="">Beide Sprachen</option></select>
+ <div role="group" aria-label="Schriftgröße">
+  <button id="smaller" aria-label="Schrift verkleinern" disabled>A−</button>
+  <button id="larger" aria-label="Schrift vergrößern">A+</button>
+ </div>
+</div>
 {{end}}

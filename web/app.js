@@ -27,12 +27,14 @@ $('left').onchange = () => setPair($('left').value,$('right').value)
 $('swap').onclick = () => setPair($('right').value,$('left').value)
 
 let current = null
+initReading(names)
 function setupDesk() {
   const shared = $('shared').checked
   const check = shared && $('soundTest').checked
   $('tableOptions').hidden = !shared
   $('processing').hidden = check
   const gpu = !check && !!$('gpu')?.checked
+  $('micHint').hidden = demo && !check && !$('micCheck').checked
   if ($('gpu')) $('gpuNotice').hidden = !gpu
   $('gpuTip').hidden = shared || !gpu
   $('soloTip').hidden = shared || gpu
@@ -44,6 +46,7 @@ function setupDesk() {
   $('start').querySelector('span').textContent = check ? 'Mikrofone testen' : shared ? 'Tisch öffnen' : 'Live-Übersetzung starten'
 }
 $('shared').onchange = $('soundTest').onchange = setupDesk
+if ($('micCheck')) $('micCheck').onchange = setupDesk
 if ($('gpu')) $('gpu').onchange = setupDesk
 setupDesk()
 const noReply = 'Keine Antwort von Zweiklang. Bitte die Internetverbindung prüfen und neu starten.'
@@ -100,9 +103,29 @@ function finish(state, detail) {
   $('partial').textContent = ''
   $('empty').hidden = !!$('history').childElementCount
   status(state, detail)
+  if (s?.report && state !== 'Abgemeldet') showReport(s)
+  updateJump()
 }
+function showReport(s) {
+  const p = s.report
+  const seconds = ms => ms < 0 ? '–' : (ms/1000).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' s'
+  const percent = 100*p.Fast/p.Total
+  $('reportRate').textContent = percent.toLocaleString('de-DE',{maximumFractionDigits:1}) + ' % in ≤ 3 s'
+  $('reportMeta').textContent = [s.shared ? 'Tisch' : 'Einzelgerät',s.device || (s.gpu ? 'Modal' : ''), p.Total + (p.Total === 1 ? ' Abschnitt' : ' Abschnitte')].filter(Boolean).join(' · ')
+  $('speed').value = percent
+  $('fastCount').textContent = p.Fast + ' von ' + p.Total + ' in ≤ 3 s'
+  $('median').textContent = seconds(p.Median)
+  $('p90').textContent = seconds(p.P90)
+  $('misses').textContent = (p.Total-p.Fast-p.Unknown-p.Failed) + ' langsamer · ' + p.Failed + ' ohne automatisches Ergebnis · ' + p.Unknown + ' ohne Zeitmarke'
+  $('report').hidden = false
+  $('report').open = true
+}
+
 function clearHistory() {
+  $('report').hidden = true
   $('history').replaceChildren()
+  $('latest').hidden = true
+  $('readOptions').hidden = true
   if (current) {
     current.cleared = Math.max(current.cleared, ...current.cards.keys())
     current.cards.clear()
@@ -165,7 +188,7 @@ function show(s, m) {
   }
   if (m.Type === 'dismiss') return
   const list = $('history')
-  const nearEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 70
+  const nearEnd = nearLatest()
   if (m.Retire != null) {
     retire(s.cards.get(m.Retire))
     s.cards.delete(m.Retire)
@@ -209,7 +232,10 @@ function show(s, m) {
     element('p',m.Translation ? 'translation' : 'pending',
       m.Translation || (m.Failed ? 'Übersetzung fehlgeschlagen' : m.Lang ? 'Übersetze …' : 'Welche Sprache wurde gesprochen?'),m.Translation && m.Target),choice)
   $('clear').hidden = false
-  if (nearEnd) list.scrollTop = list.scrollHeight
+  $('readOptions').hidden = false
+  filterCard(card)
+  if (nearEnd) jumpToLatest()
+  else updateJump()
 }
 
 function renderPartial(s) {
@@ -247,6 +273,7 @@ async function start() {
   s.gpu = !s.check && !!$('gpu')?.checked
   s.id = 1
   current = s
+  $('report').hidden = true
   const fail = msg => { if (current === s) finish('Unterbrochen', msg) }
   const useMic = s.check || !demo || $('micCheck').checked
   status(useMic ? 'Mikrofon freigeben' : 'Startet')
@@ -318,6 +345,7 @@ async function start() {
       }
       replyToHeartbeat(ws,m)
       if (m.Seconds) updateClock(s,m)
+      if (m.Report?.Total) s.report = m.Report
       if (m.Type === 'invite') return invitation(s,m)
       if (m.Type === 'roster') return renderRoster(s,m)
       if (m.Type === 'denied') {
@@ -356,6 +384,7 @@ async function start() {
             s.source.connect(node).connect(s.ctx.destination)
           } catch { return fail('Audio konnte nicht gestartet werden. Bitte erneut freigeben.') }
         }
+        s.device = m.GPUName
         const gpuState = (s.shared ? 'Tisch live' : 'Live') + ' · ' + (m.GPUName || 'Modal GPU')
         status(s.check ? 'Mikrofontest' : demo ? 'Demo läuft' : s.gpu ? gpuState : s.shared ? 'Tisch live' : 'Live')
       }

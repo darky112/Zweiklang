@@ -13,6 +13,7 @@ const token = location.hash.slice(1)
 if (location.hash) history.replaceState(null,'',location.pathname)
 
 let current = null
+initReading(names)
 let joined = false
 const soundTest = token.startsWith('test-')
 if (token.startsWith('gpu-')) {
@@ -80,6 +81,8 @@ function finish(state, detail = '') {
     renderPartial(s)
   }
   $('history').replaceChildren()
+  $('latest').hidden = true
+  $('readOptions').hidden = true
   $('roster').hidden = true
   $('empty').hidden = $('history').children.length > 0
   status(state, detail)
@@ -104,7 +107,7 @@ function show(s, m) {
   }
   if (m.Type === 'dismiss') return
   const list = $('history')
-  const nearEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 70
+  const nearEnd = nearLatest()
   if (m.Retire != null) {
     retire(s.cards.get(m.Retire))
     s.cards.delete(m.Retire)
@@ -124,7 +127,9 @@ function show(s, m) {
     element('p',m.Translation ? 'translation' : 'pending',
       m.Translation || (m.Failed ? 'Übersetzung fehlgeschlagen' : m.Lang ? 'Übersetze …' : 'Sprache wird am Hauptgerät gewählt'),
       m.Translation && m.Target))
-  if (nearEnd) list.scrollTop = list.scrollHeight
+  filterCard(card)
+  if (nearEnd) jumpToLatest()
+  else updateJump()
 }
 
 
