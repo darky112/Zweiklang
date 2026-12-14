@@ -158,7 +158,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /admin", a.adminPage)
 	mux.HandleFunc("POST /admin", a.adminPost)
 	static := http.FileServerFS(assets)
-	for _, file := range []string{"style.css", "app.js", "guest.js", "desk.js", "noise.js", "cost.js", "pcm.js", "admin.css"} {
+	for _, file := range []string{"style.css", "app.js", "device.js", "separator.js", "guest.js", "desk.js", "noise.js", "cost.js", "pcm.js", "admin.css"} {
 		mux.Handle("GET /web/"+file, static)
 	}
 	u, _ := url.Parse(a.origin)

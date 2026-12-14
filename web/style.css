@@ -56,6 +56,8 @@ small,.tip {font-size:.87rem;color:var(--muted)}
 #swap {font-size:1.6rem;line-height:1;color:var(--teal);padding:0;width:46px;background:none;border:0}
 #notice {color:var(--muted);font-size:.95rem;margin-top:18px}
 #micHint {display:block;margin-bottom:12px}
+#compute {display:block;width:100%;margin:6px 0}
+#gpuNotice small {display:block;margin-top:8px}
 #noiseOptions {display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;margin-bottom:14px}
 #noiseOptions label {font-weight:600;font-size:.94rem;overflow-wrap:anywhere;min-width:0}
 #noise {font-size:16px;max-width:42vw;padding:8px}

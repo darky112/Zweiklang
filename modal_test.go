@@ -66,7 +66,7 @@ func TestModalExplicitAdminOnly(t *testing.T) {
 	a := adminFixture(t)
 	a.app.mode = "live"
 	html := a.getPage("/").Body.String()
-	if !strings.Contains(html, "Modal GPU") || strings.Contains(html, "fake-test-only") || strings.Contains(html, "example.modal.run") {
+	if !strings.Contains(html, "Modal GPU") || !strings.Contains(html, `id="compute"`) || strings.Contains(html, "fake-test-only") || strings.Contains(html, "example.modal.run") {
 		t.Fatal("admin display")
 	}
 }

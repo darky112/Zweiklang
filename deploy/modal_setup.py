@@ -155,7 +155,7 @@ def setup(connect_only):
         return
     with locked("update.lock"), locked("streams.lock"):
         activate(proxy, host)
-    print("Zweiklang antwortet mit HTTP 204. Als Admin im Live-Modus Stimmen trennen · Modal GPU wählen.")
+    print("Zweiklang antwortet mit HTTP 204. Als Admin im Live-Modus Stimmen trennen und für den GPU-Test Immer Modal wählen.")
 
 
 if __name__ == "__main__":

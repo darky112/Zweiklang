@@ -34,7 +34,7 @@ function noiseOptions(shared,check) {
   const comparing = !!trial || $('compare').checked
   $('noiseOptions').hidden = !!current || !!trial || (demo && !check && !$('micCheck').checked)
   $('noiseHelp').textContent = mode === 'ai'
-    ? 'Die KI trennt Stimmen. In Sprechpausen lernt der Server das Rauschen. Leise Wörter können verloren gehen. Modal und vier Audiokanäle kosten zusätzlich.'
+    ? 'Der Server nutzt Pausen in den getrennten Spuren zur Rauschmessung. Leise Wörter können verloren gehen. Vier Audiokanäle und ggf. Modal kosten zusätzlich.'
     : mode === 'standard' ? 'Browserfilter für gleichmäßige Geräusche. Falls nicht bestätigt, dämpft ein Hochpass tiefe Störgeräusche.'
     : 'Browserfilter wird ausgeschaltet, soweit das Gerät es zulässt. Kein zusätzlicher Filter.'
   $('compareOption').hidden = demo || shared || mode === 'off'
@@ -44,7 +44,7 @@ function noiseOptions(shared,check) {
   $('cancelTrial').hidden = !!current || !trial
   if (!visible) return
   const round = trial?.scores.length || 0
-  const label = (trial?.mode || mode) === 'ai' ? 'KI' : 'Standard'
+  const label = (trial?.mode || mode) === 'ai' ? 'Adaptiv' : 'Standard'
   $('trialTitle').textContent = ['A · Ohne Filter','B · ' + label,'Vergleich abgeschlossen'][round]
   $('trialText').textContent = round < 2 ? trialPhrase : 'Wortübereinstimmung mit dem Testsatz'
   $('trialHelp').textContent = round < 2
@@ -52,7 +52,7 @@ function noiseOptions(shared,check) {
     : 'Höher ist besser. Verglichen wird nur der erkannte deutsche Text. Zwei getrennte Aufnahmen können unterschiedlich ausfallen.'
   if (round < 2 && comparing) $('start').querySelector('span').textContent = round ? 'B mit Filter starten' : 'A ohne Filter starten'
   if (trial) {
-    for (const id of ['shared','gpu','noise','left','right','swap']) if ($(id)) $(id).disabled = true
+    for (const id of ['shared','gpu','compute','noise','left','right','swap']) if ($(id)) $(id).disabled = true
     $('start').hidden = !!current || round === 2
     $('trialScores').replaceChildren(...trial.scores.map((v,i) =>
       element('p','',(i?'B':'A') + ' · ' + v.label + ' · ' + v.score + ' % · ' + v.count + ' Abschnitte')))
@@ -115,7 +115,7 @@ function status(state, detail = '') {
   $('stop').textContent = live && !current.ready ? 'Start abbrechen' : current?.shared ? 'Tisch beenden' : '■  Stopp'
   $('stop').hidden = !live && state !== 'Pausiert'
   $('notice').hidden = live
-  for (const id of ['left','right','swap','micCheck','shared','soundTest','hostName','gpu','noise','compare']) if ($(id)) $(id).disabled = live || state === 'Pausiert'
+  for (const id of ['left','right','swap','micCheck','shared','soundTest','hostName','gpu','compute','noise','compare']) if ($(id)) $(id).disabled = live || state === 'Pausiert'
   if (state !== 'Pausiert') setupDesk()
 }
 function stopMedia(media) { media?.getTracks().forEach(track => track.stop()) }
@@ -139,6 +139,7 @@ function finish(state, detail) {
   clearDesk()
   current = null // Invalidate all pending permission, socket and worklet callbacks first.
   if (s) {
+    stopDevice(s)
     clearInterval(s.timer)
     clearInterval(s.waitTimer)
     clearTimeout(s.startup)
@@ -324,6 +325,7 @@ async function start() {
   s.shared = $('shared').checked
   s.check = s.shared && $('soundTest').checked
   s.gpu = !s.check && !!$('gpu')?.checked
+  s.auto = s.gpu && $('compute')?.value === 'auto'
   if (!demo && !s.shared && $('compare').checked && !trial) trial = {mode:$('noise').value,scores:[]}
   if (trial?.scores.length === 2) return
   s.noise = trial && !trial.scores.length ? 'off' : $('noise').value
@@ -352,7 +354,7 @@ async function start() {
         const track = media.getAudioTracks()[0]
         watchInput(s,track)
         track.onended = track.onmute = () => fail('Das Gerät hat das Mikrofon unterbrochen. Bitte entsperren und erneut starten.')
-        status(s.gpu ? 'Modal GPU startet …' : 'Startet')
+        status(s.auto ? 'Gerät wird geprüft …' : s.gpu ? 'Modal GPU startet …' : 'Startet')
       })
       await Promise.all([resume, capture, s.ctx.audioWorklet.addModule('/web/pcm.js')])
       if (current !== s) return
@@ -364,6 +366,15 @@ async function start() {
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     url.search = new URLSearchParams({a:s.langs[0], b:s.langs[1], rate,mode:document.body.dataset.mode})
     if (s.gpu) url.searchParams.set('gpu','1')
+    if (s.auto) {
+      const choice=await chooseDevice(s)
+      if (current!==s) return
+      if (choice) {
+        url.searchParams.set('device',choice.engine)
+        s.computeMS=Math.ceil(choice.ms)
+        status('Gerät bereit · '+s.computeMS+' ms für 800 ms Ton')
+      } else status('Gerätetest nicht bestanden · Modal startet')
+    }
     url.searchParams.set('noise',s.noise)
     if (s.shared) {
       url.searchParams.set('shared','1')
@@ -371,6 +382,7 @@ async function start() {
       if (!useMic) url.searchParams.set('listen','1')
     }
     const ws = s.ws = new WebSocket(url)
+    ws.binaryType='arraybuffer'
     let last = performance.now()
     const warmingUp = () => s.gpu && !s.ready
     ws.onopen = () => {
@@ -397,7 +409,25 @@ async function start() {
     ws.onmessage = ({data}) => {
       if (current !== s) return
       last = performance.now()
+      if (data instanceof ArrayBuffer) return deviceBlock(s,data)
       const m = JSON.parse(data)
+      if (m.Type==='switching') {
+        stopDevice(s)
+        $('state').textContent='Wechsel zu Modal'
+        $('status').classList.remove('on')
+        $('signal').hidden=true
+        $('feedback').textContent=m.Text
+        $('feedback').hidden=false
+        return
+      }
+      if (m.Type==='switched') {
+        s.device=m.GPUName
+        $('status').classList.add('on')
+        $('state').textContent=(s.shared?'Tisch live':'Live')+' · '+s.device
+        $('signal').hidden=s.shared
+        $('feedback').hidden=true
+        return
+      }
       if (warmingUp() && m.Type === 'alive') {
         $('connection').textContent = 'Server verbunden'
         if (m.GPUName) $('state').textContent = m.GPUName + ' · Spracherkennung startet'
@@ -435,7 +465,7 @@ async function start() {
               if (performance.now() - s.lastAudio > 3500) return fail("Tonverarbeitung unterbrochen. Bitte neu starten.")
               s.lastAudio = performance.now()
               if (performance.now() - last > 6500) return fail(noReply)
-              if (ws.bufferedAmount > rate) return fail('Der Ton staut sich beim Senden. Bitte mit stabilerer Verbindung neu starten.')
+              if (ws.bufferedAmount > rate+(s.worker?102404:0)) return fail('Der Ton staut sich beim Senden. Bitte mit stabilerer Verbindung neu starten.')
               ws.send(data)
               checkInput(s,data)
               if (!s.shared) showLevel(s,data)
@@ -444,7 +474,7 @@ async function start() {
           } catch { return fail('Audio konnte nicht gestartet werden. Bitte erneut freigeben.') }
         }
         s.device = m.GPUName
-        const gpuState = (s.shared ? 'Tisch live' : 'Live') + ' · ' + (m.GPUName || 'Modal GPU')
+        const gpuState = (s.shared ? 'Tisch live' : 'Live') + ' · ' + (m.GPUName || 'Modal GPU') + (s.computeMS?' · '+s.computeMS+' ms/800 ms':'')
         status(s.check ? 'Mikrofontest' : demo ? 'Demo läuft' : s.gpu ? gpuState : s.shared ? 'Tisch live' : 'Live')
       }
       if (['segment','partial','dismiss'].includes(m.Type)) show(s,m)

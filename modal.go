@@ -30,6 +30,7 @@ func modalEnabled() bool {
 }
 
 type modalTranscriber struct {
+	device   *deviceLink
 	filter   *guidedFilter
 	config   modalSettings
 	next     Transcriber
@@ -113,6 +114,9 @@ func modalExchange(ws *websocket.Conn, b []byte, minimum, size int, timeout time
 }
 
 func (t modalTranscriber) Run(parent context.Context, s streamSpec, audio <-chan []byte, out chan<- event) error {
+	if t.device != nil {
+		return t.device.run(parent, s, audio, out, t.next, t.filter, t.config.processor)
+	}
 	ws, err := t.config.connect(parent)
 	if err != nil {
 		return err

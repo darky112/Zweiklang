@@ -196,12 +196,12 @@
     <option value="table" {{if eq .Mode "table"}}selected{{end}}>Lokale Stimmtrennung · experimentell</option>
    </select></label>
    <small>Für mehrere Telefone „Live“ wählen und auf der Startseite den gemeinsamen Tisch aktivieren. Ein Audiokanal pro Tisch. Beide Live-Modi benötigen HTTPS und beide API-Zugänge. Lokale Stimmtrennung am Einzelgerät benötigt einen separaten Dienst und vier Kanäle.</small>
-   <label>KI-Rauschunterdrückung<select name="noise_strength">
+   <label>Adaptive Rauschunterdrückung<select name="noise_strength">
     <option value="1" {{if eq .NoiseStrength 1}}selected{{end}}>Sanft · leise Stimmen schonen</option>
     <option value="0" {{if eq .NoiseStrength 0}}selected{{end}}>Ausgewogen</option>
     <option value="2" {{if eq .NoiseStrength 2}}selected{{end}}>Stark · mehr Dämpfung</option>
    </select></label>
-   <small>Gilt ab dem nächsten Gespräch im KI-Modus für alle vier Modal-Spuren. Starke Dämpfung kann leise Wörter verschlucken. Den Standardfilter steuert der Browser.</small>
+   <small>Gilt ab dem nächsten Gespräch für die getrennten Spuren vom Gerät oder von Modal. Starke Dämpfung kann leise Wörter verschlucken. Den Standardfilter steuert der Browser.</small>
    <label>Sprechpause bis zum Satzende<select name="pause_ms">
     <option value="0" {{if eq .PauseMS 0}}selected{{end}}>Automatisch · 800 ms / getrennt 300 ms</option>
     <option value="400" {{if eq .PauseMS 400}}selected{{end}}>Schnell · 400 ms</option>
@@ -235,7 +235,7 @@
   <p>Vom letzten erkannten Wort am Server bis zur ersten fertigen Übersetzung. Am Tisch beginnt die Messung nach der Mikrofonwahl. Übertragung zum Handy und Anzeige fehlen.</p>
   {{range .Reports}}
   <details>
-   <summary>#{{.ID}} · {{if eq .Mode 0}}Einzelgerät{{else if eq .Mode 1}}Tisch{{else if eq .Mode 2}}Lokal getrennt{{else if eq .Mode 3}}Modal{{else}}Tisch mit Modal{{end}} · {{.Pause}} ms Pause · {{printf "%.1f" .Percent}} % in ≤ 3 s</summary>
+   <summary>#{{.ID}} · {{if eq .Mode 0}}Einzelgerät{{else if eq .Mode 1}}Tisch{{else if eq .Mode 2}}Lokal getrennt{{else if eq .Mode 3}}Modal{{else if eq .Mode 4}}Tisch mit Modal{{else if eq .Mode 5}}Gerät{{else if eq .Mode 6}}Tisch mit Gerät{{else if eq .Mode 7}}Gerät → Modal{{else}}Tisch · Gerät → Modal{{end}} · {{.Pause}} ms Pause · {{printf "%.1f" .Percent}} % in ≤ 3 s</summary>
    <p>{{.Total}} Abschnitte · {{.Fast}} in ≤ 3 s · {{.Failed}} fehlgeschlagen · {{.Unknown}} ohne Zeitmarke</p>
    <p>Median {{template "ms" .Median}} · P90 {{template "ms" .P90}} · Mittelwert {{template "ms" .Average}}</p>
   </details>

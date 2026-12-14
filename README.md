@@ -10,6 +10,20 @@ Der [Ubuntu-Assistent für Modal](separator/MODAL.md#einrichtung-auf-dem-ubuntu-
 
 Für den optionalen [Test der Stimmtrennung auf einer Modal GPU](separator/MODAL.md) ab v0.5.1 bleibt Ubuntu der Hauptserver. Nur die Modellrechnung läuft extern. Der Test ist standardmäßig deaktiviert und erfordert eine separate Freischaltung. Vor einem echten Gespräch die zusätzliche Verarbeitung mit allen Beteiligten klären.
 
+## Automatische Gerätewahl ab v0.8.0
+
+Als Admin im Live-Modus mit konfiguriertem Modal-Zugang **Stimmen trennen** aktivieren. Vor dem Start alle Beteiligten über die Übertragung an VPS, Hauptgerät und gegebenenfalls Modal im EWR sowie Deepgram und Google informieren. Ohne aktivierte Trennung startet weder ein Gerätetest noch Modal.
+
+* **Automatisch · Gerät zuerst** prüft beim Start das Hauptgerät unabhängig von Betriebssystem und Hersteller. Ein Web Worker rechnet mit drei synthetischen harmonischen Signalen auf der CPU und, falls verfügbar, mit WebGPU für die Tonhöhensuche. Nach dem Aufwärmen müssen in sechs Durchläufen die drei Grundtöne auf verschiedenen Spuren dominieren. Die App wählt den Rechenweg mit der kürzeren maximalen Blockzeit. Über 320 ms für 800 ms Audio, bei fehlendem Worker, fehlerhafter Ausgabe oder nach 6,5 s ohne Ergebnis startet direkt Modal. Der Test sendet keine Mikrofonaufnahmen an Modal.
+* **Immer Modal** nutzt direkt das bestehende KI-Modell. Die lokale Variante nutzt experimentelle Signalverarbeitung anhand von Tonhöhen und Obertönen. Ähnliche Tonlagen, Hintergrundmusik, stimmlose Laute und schnelle Tonhöhenwechsel können zu Vermischungen oder wechselnden Spuren führen. Die angezeigten Buchstaben bezeichnen Spuren, keine bestätigten Personen. Ein schneller Test belegt keine Erkennungsqualität.
+* Der VPS erhält weiterhin den Ton und wählt am Tisch das Mikrofon aus. Bei Geräteverarbeitung sendet er den ausgewählten Monoton mit 16 kHz an den Browser des Gastgebers, der vier Spuren zurückliefert. Auch das Mikrofon eines Gastes kann dabei am Hauptgerät verarbeitet werden. Diese Runde kostet zusätzlich ca. 32 kB/s Download und 128 kB/s Upload am Hauptgerät. Die Zeitachse enthält wie bei Modal 400 ms Vorlauf. Deepgram verarbeitet in beiden Varianten vier Kanäle. Der Betrieb ist nicht offline.
+* Wenn die Antwort einschließlich Netzweg länger als 650 ms braucht oder der Worker ausfällt, versucht der VPS einmalig auf Modal zu wechseln. Er prüft Adminrechte, Sitzung, freie GPU-Verbindung und Monatslimit erneut. Ab dem Wechsel zählt das Modal-Limit. Bei gesperrtem Zugang, belegter GPU oder fehlendem Kontingent endet das Gespräch mit einer Meldung. Während des Kaltstarts bleibt die Spracherkennung mit Stille verbunden. Mikrofone senden weiter an den VPS, doch in der Lücke gesprochene Wörter gehen verloren. Erst nach der Live-Anzeige weitersprechen. Spurzuordnungen können sich ändern. Eine unterbrochene Internetverbindung beendet die Sitzung.
+* Der Vergleichstest prüft das Gerät bei jedem Durchgang erneut. Für einen direkten Filtervergleich nur Ergebnisse mit demselben Rechenweg vergleichen oder **Immer Modal** verwenden. Bei beiden Durchgängen können Gebühren entstehen.
+
+### Geräteabnahme
+
+Auf iPhone/Safari, Android/Chrome und Notebook jeweils WLAN und, wo möglich, Mobilfunk prüfen. Gerät, Browser, angezeigten Rechenweg und maximale Blockzeit notieren. Nach einem längeren Gespräch mit zwei und drei überlappenden Stimmen Spurwechsel, fehlende Wörter, Latenz, Erwärmung und Akkuverbrauch vergleichen. **Immer Modal** als Referenz nutzen. Auch Stopp während der Prüfung, Hintergrundbetrieb und einen Wechsel zu Modal testen. Lokale automatische Tests verwenden künstliche Signale und simulierte Cloud-Verbindungen.
+
 ## Rauschunterdrückung ab v0.7.0
 
 Vor dem Start auf dem Hauptgerät auswählen. Die Einladung übernimmt die Einstellung für Gastmikrofone. In der Demo erscheinen die lokalen Optionen erst mit aktiviertem Mikrofontest.
@@ -18,15 +32,15 @@ Vor dem Start auf dem Hauptgerät auswählen. Die Einladung übernimmt die Einst
 |---|---|
 | Aus | Fordert beim Browser die Abschaltung der Rauschunterdrückung an. Keine zusätzliche Filterung durch Zweiklang. |
 | Standard | Fordert den Browserfilter an. Wenn das Gerät ihn nicht bestätigt, dämpft ein Hochpass bei 85 Hz tiefe Störgeräusche. |
-| KI · Modal GPU | Nur für Admins im Live-Modus mit konfigurierter Modal-GPU. Aktiviert die kostenpflichtige Stimmtrennung mit vier Kanälen. Fordert den Browserfilter aus. |
+| Adaptiv · Trennung | Nur für Admins im Live-Modus mit konfigurierter Modal-GPU. Aktiviert die kostenpflichtige Stimmtrennung mit vier Kanälen. Fordert die Abschaltung des Browserfilters an. |
 
 Die Anzeige nennt die vom Browser bestätigte Einstellung, sofern verfügbar. Manche Geräte können die Anforderung ignorieren. Die Hinweise zu leisen Signalen und möglicher Übersteuerung bewerten den Pegel am jeweiligen Gerät vor der Übertragung. Auch leises Hintergrundrauschen kann einen Hinweis auslösen.
 
-Für KI nutzt der VPS die vorhandenen Modal-Ausgaben. Er misst die Energie des Mikrofons in vier Frequenzbändern und gleicht die 400 ms Vorlauf des Modells aus. Wenn alle vier KI-Spuren still sind, aktualisiert er den geschätzten Rauschpegel. Nach mindestens fünf solchen 20-ms-Fenstern dämpft er leise Bandanteile pro Sprachspur vor Deepgram. Bei durchgehender Sprache fehlen eventuell Messfenster. Leise Wörter können verloren gehen. Die Filterung benötigt kein neues Modal-Deployment. **Admin → Betrieb → KI-Rauschunterdrückung** bietet Sanft, Ausgewogen (Vorgabe) und Stark. Die Einstellung gilt für neue KI-Gespräche.
+Für den adaptiven Filter nutzt der VPS die getrennten Spuren vom Gerät oder von Modal. Er misst die Energie des Mikrofons in vier Frequenzbändern und gleicht die 400 ms Vorlauf des Modells aus. Wenn alle vier Spuren still sind, aktualisiert er den geschätzten Rauschpegel. Nach mindestens fünf solchen 20-ms-Fenstern dämpft er leise Bandanteile pro Sprachspur vor Deepgram. Bei durchgehender Sprache fehlen eventuell Messfenster. Leise Wörter können verloren gehen. Die Filterung benötigt kein neues Modal-Deployment. **Admin → Betrieb → Adaptive Rauschunterdrückung** bietet Sanft, Ausgewogen (Vorgabe) und Stark. Die Einstellung gilt für neue Gespräche mit adaptivem Filter.
 
 ### Vergleich mit demselben Testsatz
 
-1. Im Live-Modus am Einzelgerät Standard oder KI wählen und **Filter vergleichen** aktivieren. Vorher Einverständnis und Budget prüfen. Beide Durchgänge nutzen die gewählten externen Dienste. Für KI läuft die GPU in beiden Durchgängen.
+1. Im Live-Modus am Einzelgerät Standard oder Adaptiv wählen und **Filter vergleichen** aktivieren. Vorher Einverständnis und Budget prüfen. Beide Durchgänge nutzen die gewählten externen Dienste. Mit „Immer Modal“ läuft die GPU in beiden Durchgängen.
 2. **A ohne Filter starten**, auf Live warten, zwei Sekunden Raumgeräusch zulassen, den angezeigten deutschen Satz einmal vorlesen. Übersetzung abwarten, dann stoppen.
 3. **B mit Filter starten** und mit derselben Stimme, Entfernung und Geräuschquelle wiederholen. Keine weiteren Sprecher während des Vergleichs. Bei ganz ausgebliebener Erkennung den Durchgang wiederholen.
 4. Die App vergleicht den erkannten Originaltext lokal mit dem Testsatz. Großschreibung und Satzzeichen bleiben unberücksichtigt. Wortänderungen, Auslassungen und Einfügungen senken die Übereinstimmung. 100 % bedeutet identische Wortfolge. Die Zahl misst weder Übersetzungsqualität noch die Genauigkeit in einer Diskussion. Mehrmals mit verschiedenen Abständen und leisen Stimmen testen. Bei identischen Browser-Einstellungen die Angaben zur tatsächlich aktiven Filterung beachten.

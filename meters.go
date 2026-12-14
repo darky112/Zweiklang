@@ -24,6 +24,22 @@ func (a *app) reserve(uid int64, limit, channels int) (int, bool) {
 	return a.reserveStream(uid, limit, channels, false, usageDay())
 }
 
+// The current five-second interval already has a daily reservation. Charge
+// only Modal on takeover, before opening the proxy connection.
+func (a *app) reserveFallback(day string) bool {
+	limit := gpuLimit()
+	if limit < 5 {
+		return false
+	}
+	r, err := a.db.Exec(`INSERT INTO gpu_usage(month,seconds) VALUES(?,5)
+ ON CONFLICT(month) DO UPDATE SET seconds=seconds+5 WHERE seconds+5<=?`, day[:7], limit)
+	if err != nil {
+		return false
+	}
+	n, err := r.RowsAffected()
+	return err == nil && n == 1
+}
+
 // Reserve before forwarding audio. Reset credits preserve actual totals.
 func (a *app) reserveStream(uid int64, limit, channels int, gpu bool, day string) (int, bool) {
 	tx, err := a.db.Begin()

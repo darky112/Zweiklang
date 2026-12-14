@@ -18,7 +18,7 @@ let joined = false
 const soundTest = token.startsWith('test-')
 const noise = invitationNoise(token)
 if (token.startsWith('gpu-')) {
-  $('notice').prepend(element('p','','Experiment mit Modal GPU. Audio geht zur Stimmtrennung an Modal im EWR. Temporäre Stimmmerkmale dienen der Zuordnung zu vier Spuren. Stimmen können vertauscht werden.'))
+  $('notice').prepend(element('p','','Der VPS kann deinen Ton zur Stimmtrennung an das Hauptgerät am Tisch oder an Modal im EWR senden. Stimmen können vertauscht werden.'))
 }
 if (soundTest) {
   $('micCheck').checked = true
@@ -218,6 +218,11 @@ async function join() {
       replyToHeartbeat(ws,m)
       if (m.Seconds) updateClock(s,m)
       switch (m.Type) {
+        case 'switching':
+        case 'switched':
+          status(m.Type==='switching'?'Wechsel zu Modal':'Am Tisch',m.Text)
+          if (s.muted) $('mic').textContent='Stumm'
+          return
         case 'error': return finish('Abgelehnt',m.Text)
         case 'ended': return finish('Beendet',m.Text)
         case 'waiting':

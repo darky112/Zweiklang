@@ -34,8 +34,12 @@ type control struct {
 	Name, Code string
 }
 
-func readClient(ctx context.Context, conn *websocket.Conn, size int, audio chan<- []byte, commands chan<- control, clock *frameClock) {
-	conn.SetReadLimit(int64(size))
+func readClient(ctx context.Context, conn *websocket.Conn, size int, audio chan<- []byte, commands chan<- control, clock *frameClock, link *deviceLink) {
+	if link != nil {
+		conn.SetReadLimit(outputSize + 4)
+	} else {
+		conn.SetReadLimit(int64(size))
+	}
 	start := time.Now()
 	frames, controls := 0, 0
 	for {
@@ -47,6 +51,12 @@ func readClient(ctx context.Context, conn *websocket.Conn, size int, audio chan<
 		elapsed := time.Since(start)
 		switch kind {
 		case websocket.BinaryMessage:
+			if link != nil && len(b) == outputSize+4 {
+				if !link.accept(b) {
+					return
+				}
+				continue
+			}
 			frames++
 			if len(b) != size || frames > 50+int(elapsed/(20*time.Millisecond)) {
 				return
@@ -128,6 +138,17 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	mode, stt, mt, limit := a.mode, a.stt, a.mt, a.daily
 	shared := r.URL.Query().Get("shared") == "1"
 	gpu := r.URL.Query().Get("gpu") == "1"
+	device := r.URL.Query().Get("device")
+	if device != "" && (!gpu || (device != "cpu" && device != "webgpu")) {
+		a.mu.Unlock()
+		fail("Geräteauswahl ungültig.")
+		return
+	}
+	usingModal := gpu && device == ""
+	var link *deviceLink
+	var requests <-chan []byte
+	var fallback <-chan struct{}
+	var online <-chan string
 	check := shared && r.URL.Query().Get("check") == "1"
 	noise := r.URL.Query().Get("noise")
 	if (noise != "off" && noise != "standard" && noise != "ai" && noise != "") || noise == "ai" && (!gpu || check) {
@@ -152,7 +173,11 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		if noise == "ai" {
 			filter = &guidedFilter{strength: a.noiseStrength}
 		}
-		stt = modalTranscriber{filter: filter, config: cfg, next: deepgram{pauseMS: pause, key: a.keys.deep, multichannel: true}, onDevice: func(name string) {
+		if !usingModal {
+			link = newDeviceLink()
+			requests, fallback, online = link.requests, link.switchToModal, link.online
+		}
+		stt = modalTranscriber{device: link, filter: filter, config: cfg, next: deepgram{pauseMS: pause, key: a.keys.deep, multichannel: true}, onDevice: func(name string) {
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if a.active[uid] == current {
@@ -191,12 +216,12 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		fail("Sitzung abgelaufen oder Konto bereits in Benutzung.")
 		return
 	}
-	if gpu && a.gpuBusy {
+	if usingModal && a.gpuBusy {
 		a.mu.Unlock()
 		fail("Die GPU verarbeitet bereits ein Gespräch. Bitte später erneut versuchen.")
 		return
 	}
-	if gpu {
+	if usingModal {
 		a.gpuBusy = true
 
 	}
@@ -207,7 +232,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
-		if gpu {
+		if usingModal {
 			a.gpuBusy = false
 			a.gpuName = ""
 		}
@@ -219,7 +244,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 
 	deadline, _ := ctx.Deadline()
 	reserve := func() (int, bool) {
-		left, ok := a.reserveStream(uid, limit, channels, gpu, usageDay())
+		left, ok := a.reserveStream(uid, limit, channels, usingModal, usageDay())
 		if !ok {
 			if left < 0 {
 				fail("Monatslimit für Modal GPU erreicht. Ohne Stimmtrennung neu starten.")
@@ -267,7 +292,9 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		if shared {
 			stats.Mode = 1
 		}
-		if gpu {
+		if link != nil {
+			stats.Mode += 5
+		} else if gpu {
 			stats.Mode += 3
 		} else if channels == 4 {
 			stats.Mode = 2
@@ -280,13 +307,13 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	size := 2 * spec.rate / 50
-	go func() { defer cancel(); readClient(ctx, conn, size, input, commands, inputClock) }()
+	go func() { defer cancel(); readClient(ctx, conn, size, input, commands, inputClock, link) }()
 	if shared {
 		spec.rate = 16000
 	}
 	events := make(chan event, 16)
 	ended := make(chan error, 1)
-	warmingUp := gpu
+	warmingUp := usingModal
 	if warmingUp && !send(message{Type: "alive", Seconds: available()}) {
 		return
 	}
@@ -315,6 +342,48 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-ctx.Done():
 			continue
+		case b := <-requests:
+			conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+			if conn.WriteMessage(websocket.BinaryMessage, b) != nil {
+				return
+			}
+			continue
+		case <-fallback:
+			requests, fallback = nil, nil
+			a.mu.Lock()
+			if a.gpuBusy || a.active[uid] != current || !a.isAdmin(uid) || a.valid(token) != uid || !modalEnabled() || ctx.Err() != nil {
+				a.mu.Unlock()
+				fail("Gerät zu langsam und Modal nicht verfügbar. Bitte neu starten.")
+				return
+			}
+			a.gpuBusy, usingModal = true, true
+			a.mu.Unlock()
+			if !a.reserveFallback(usageDay()) {
+				fail("Gerät zu langsam und Modal-Minuten nicht verfügbar.")
+				return
+			}
+			stats.Mode += 2
+			m = message{Type: "switching", Text: "Gerät zu langsam. Modal startet. Bitte warten, bis wieder Live erscheint. Währenddessen fehlt die Übersetzung."}
+			if room != nil {
+				room.mu.Lock()
+				room.broadcast(m)
+				room.mu.Unlock()
+			}
+			if !send(m) {
+				return
+			}
+			close(link.grant)
+			continue
+		case name := <-online:
+			a.mu.Lock()
+			a.gpuName = name
+			a.mu.Unlock()
+			m = message{Type: "switched", GPUName: name}
+			if room != nil {
+				room.mu.Lock()
+				room.broadcast(m)
+				room.mu.Unlock()
+			}
 		case <-updates:
 			if !writeRoom(room.state()) {
 				return
@@ -356,7 +425,9 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 			if e.Ready {
 				warmingUp = false
 				m = message{Type: "ready", Seconds: available()}
-				if gpu {
+				if link != nil {
+					m.GPUName = map[string]string{"cpu": "Gerät · CPU", "webgpu": "Gerät · WebGPU"}[device]
+				} else if gpu {
 					a.mu.Lock()
 					m.GPUName = a.gpuName
 					a.mu.Unlock()

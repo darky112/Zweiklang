@@ -12,7 +12,7 @@ function micConstraints(mode) {
 function watchInput(s,track) {
   const browser = track.getSettings?.().noiseSuppression
   const label = browser === undefined ? 'Browserfilter unbekannt' : browser ? 'Browserfilter aktiv' : 'Browserfilter aus'
-  s.filterLabel = s.noise === 'ai' ? 'KI · Modal + ' + label :
+  s.filterLabel = s.noise === 'ai' ? 'Adaptiv · ' + label :
     (s.noise === 'off' ? 'Aus' : 'Standard') + ' · ' + label
   // A browser may ignore the requested constraint. Provide a modest rumble
   // filter only for Standard when suppression cannot be confirmed.

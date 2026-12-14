@@ -94,14 +94,20 @@ async function test() {
       const response = await route.fetch()
       const html = (await response.text()).replace('data-mode="demo"','data-mode="live"')
         .replace('<select id="noise" autocomplete="off">','<select id="noise" autocomplete="off"><option value="ai">KI</option>')
-        .replace('<div id="processing">','<div id="processing"><input type="checkbox" id="gpu"><small id="gpuNotice" hidden>Modal GPU</small>')
+        .replace('<div id="processing">','<div id="processing"><input type="checkbox" id="gpu"><small id="gpuNotice" hidden>Modal GPU<select id="compute"><option value="modal">Modal</option><option value="auto">Auto</option></select></small>')
       await route.fulfill({response,body:html})
     })
     const sockets = []
+    const responses = []
     let audioFrames = 0
     await gpuPage.routeWebSocket('**/stream?*', ws => {
       sockets.push(ws)
-      ws.onMessage(data => { if (typeof data !== 'string') audioFrames++ })
+      ws.onMessage(data => {
+        if (typeof data !== 'string') {
+          if (data.length===102404) responses.push(data)
+          else audioFrames++
+        }
+      })
     })
     await gpuPage.goto(process.argv[2])
     await gpuPage.selectOption('#noise','ai')
@@ -188,6 +194,39 @@ async function test() {
     await gpuPage.click('#cancelTrial')
     assert(await gpuPage.isVisible('#start'))
     assert(!(await gpuPage.isChecked('#gpu')))
+    // Exercise the real worker over an intercepted WebSocket, including
+    // a runtime handoff. No external API or credentials are involved.
+    await gpuPage.check('#gpu')
+    await gpuPage.selectOption('#compute','auto')
+    await gpuPage.click('#start')
+    await gpuPage.getByText('Server verbunden',{exact:true}).waitFor()
+    const local = sockets.at(-1)
+    const backend = new URL(local.url()).searchParams.get('device')
+    assert(['cpu','webgpu'].includes(backend),await gpuPage.textContent('#state'))
+    console.log('Browser device probe',backend,await gpuPage.textContent('#state'))
+    local.send(JSON.stringify({Type:'ready',GPUName:'Gerät',Seconds:60}))
+    await gpuPage.waitForSelector('#signal')
+    const block=Buffer.alloc(25604)
+    block.writeUInt32LE(42)
+    for(let i=0;i<12800;i++) block.writeInt16LE(6000*Math.sin(i/9),4+i*2)
+    local.send(block)
+    for(let i=0;i<50 && !responses.length;i++) await gpuPage.waitForTimeout(30)
+    assert.equal(responses.length,1)
+    assert.equal(responses[0].readUInt32LE(0),42)
+    assert(responses[0].subarray(52000).some(x=>x))
+    local.send(JSON.stringify({Type:'switching',Text:'Bitte warten'}))
+    await gpuPage.waitForSelector('#feedback')
+    local.send(JSON.stringify({Type:'switched',GPUName:'NVIDIA L4'}))
+    await gpuPage.getByText('Live · NVIDIA L4',{exact:true}).waitFor()
+    await gpuPage.click('#stop')
+    await gpuPage.evaluate(()=>{window.Worker=class {constructor(){throw Error('disabled')}}})
+    await gpuPage.check('#gpu')
+    await gpuPage.click('#start')
+    await gpuPage.getByText('Server verbunden',{exact:true}).waitFor()
+    const fallback = new URL(sockets.at(-1).url())
+    assert.equal(fallback.searchParams.get('gpu'),'1')
+    assert(!fallback.searchParams.has('device'))
+    await gpuPage.click('#stop')
     await gpuPage.close()
     await page.click('#swap')
     assert.equal(await page.inputValue('#left'),'ru')

@@ -2,6 +2,41 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const vm = require('node:vm')
 const fs = require('node:fs')
+test('auto selects only a timely verified processor and cancels pending probes', async () => {
+  for (const [result,want] of [[{engine:'cpu',ms:320},true],[{engine:'webgpu',ms:7},true],
+    [{engine:'cpu',ms:321},false],[{engine:'cpu',ms:NaN},false],[{error:true},false],[null,false]]) {
+    let terminated=0
+    class Worker {
+      postMessage() { if(result) this.onmessage({data:result}) }
+      terminate() { terminated++ }
+    }
+    const api=vm.runInNewContext(fs.readFileSync('web/device.js','utf8')+
+      '\n;({chooseDevice,stopDevice})',{Worker,setTimeout,clearTimeout})
+    const s={}
+    const pending=api.chooseDevice(s)
+    if(!result) api.stopDevice(s)
+    assert.equal(!!await pending,want)
+    assert.equal(!!s.worker,want)
+    api.stopDevice(s)
+    assert.equal(terminated,1)
+  }
+})
+
+test('device worker reconstructs PCM with 400 ms delay, including across block boundaries',async ()=>{
+  const {Separator,cpuScores,reference}=vm.runInNewContext(fs.readFileSync('web/separator.js','utf8')+
+    '\n;({Separator,cpuScores,reference})',{self:{},Math,Float32Array,Int16Array,Uint16Array,Uint8Array})
+  const processor=new Separator(cpuScores)
+  const samples=reference()
+  for(let n=0;n<2;n++){
+    const out=await processor.process(samples)
+    assert.equal(out.length,51200)
+    for(let i=0;i<12800;i++){
+      const expected=n===0 && i<6400 ? 0 : samples[(i+6400)%12800]
+      const sum=out[i*4]+out[i*4+1]+out[i*4+2]+out[i*4+3]
+      assert(Math.abs(sum-expected)<=2)
+    }
+  }
+})
 const noise = vm.runInNewContext(fs.readFileSync('web/noise.js','utf8') +
   '\n;({InputLevels,micConstraints,phraseScore,trialPhrase,invitationNoise,watchInput})', {$:()=>({})})
 test('guest filter selection and browser fallback', () => {
