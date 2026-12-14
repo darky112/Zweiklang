@@ -41,6 +41,7 @@ type Translator interface {
 	Translate(ctx context.Context, source, target, original string) (string, error)
 }
 type message struct {
+	GPUName                                  string `json:",omitempty"`
 	Type                                     string
 	Microphone                               string `json:",omitempty"`
 	Seconds                                  int    `json:",omitempty"`

@@ -101,6 +101,14 @@
    </div>
   </div>
   <div id="status" role="status"><span id="state">Bereit</span><span id="mic">Mikrofon aus</span><span id="connection">Getrennt</span><span id="timeLeft"></span></div>
+  <div id="warmup" hidden>
+   <div><strong>Bitte noch warten</strong><span id="elapsed" role="timer"></span></div>
+   <p>Die Stimmtrennung startet. Bis „Live“ erscheint, sendet dein Mikrofon keinen Ton. Lass diese Seite geöffnet.</p>
+  </div>
+  <div id="signal" hidden>
+   <span id="signalLabel" role="status">Jetzt sprechen</span>
+   <meter id="level" min="0" max="1" value="0" aria-label="Mikrofonpegel"></meter>
+  </div>
   <p id="feedback" role="alert" hidden></p>
   {{if .Paused}}<p class="error" role="status">Aufnahmen sind wegen Wartungsarbeiten pausiert. Bitte später neu laden.</p>{{end}}
   <div class="controls">
@@ -127,6 +135,7 @@
     <div class="controls"><button type="button" id="cancelRename">Abbrechen</button><button class="primary">Speichern</button></div>
    </form>
   </dialog>
+  <p id="gpuTip" class="tip" hidden>Die Stimmtrennung schätzt bis zu vier Spuren. Bei gleichzeitigem Sprechen können Wörter fehlen oder der falschen Stimme zugeordnet werden. Tippe auf eine Stimme, um sie zu benennen.</p>
   <p id="soloTip" class="tip">Tippe auf eine Stimme, um ihr einen Namen zu geben. {{if .Demo}}Die Stimmen sind simuliert. Ab dem zweiten Beispiel erscheinen drei Beiträge gleichzeitig.{{else if .Table}}Stimmtrennung im Test. A–D sind geschätzte Spuren. Bei Überschneidungen können Wörter und Zuordnungen falsch sein.{{else}}Einzelmodus ohne Stimmtrennung. Bitte nacheinander sprechen.{{end}} Der Verlauf bleibt nur auf dieser Seite.</p>
  </section>
 </main>

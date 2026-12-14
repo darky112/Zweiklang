@@ -341,6 +341,11 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		case e := <-events:
 			if e.Ready {
 				m = message{Type: "ready", Seconds: available()}
+				if gpu {
+					a.mu.Lock()
+					m.GPUName = a.gpuName
+					a.mu.Unlock()
+				}
 				if room != nil && rotate == nil {
 					ticker := time.NewTicker(time.Minute)
 					defer ticker.Stop()

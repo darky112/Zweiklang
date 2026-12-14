@@ -61,6 +61,13 @@ small,.tip {font-size:.87rem;color:var(--muted)}
 #state {font-weight:700;color:var(--ink);margin-right:auto}
 #state:before {content:"";display:inline-block;width:10px;height:10px;border-radius:100%;background:#a3b1ad;margin-right:8px}
 .on #state:before {background:#008765;box-shadow:0 0 0 4px var(--mint)}
+#warmup,#signal {border-radius:14px;padding:12px 14px;margin-bottom:14px;font-size:.9rem}
+#warmup {background:#fff3d9;color:#704611}
+#warmup p {margin-top:5px}
+#warmup div,#signal {display:flex;align-items:center;justify-content:space-between;gap:10px}
+#elapsed {font-variant-numeric:tabular-nums;white-space:nowrap}
+#signal {background:var(--mint);color:var(--teal);font-weight:600}
+#level {width:42%;height:18px;accent-color:var(--teal)}
 #feedback,.error {color:var(--rust);background:#fff0eb;padding:12px;border-radius:14px;margin:10px 0 16px}
 .controls {gap:10px}
 .controls button {flex:1;min-height:54px}

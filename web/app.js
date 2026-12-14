@@ -32,12 +32,15 @@ function setupDesk() {
   const check = shared && $('soundTest').checked
   $('tableOptions').hidden = !shared
   $('processing').hidden = check
-  if ($('gpu')) $('gpuNotice').hidden = !$('gpu').checked
-  $('soloTip').hidden = shared
+  const gpu = !check && !!$('gpu')?.checked
+  if ($('gpu')) $('gpuNotice').hidden = !gpu
+  $('gpuTip').hidden = shared || !gpu
+  $('soloTip').hidden = shared || gpu
   if ($('separation')) $('separation').hidden = shared
   $('tableHint').textContent = check
     ? '3 Minuten mit automatischer Auswahl. Audio bleibt auf eurem Server und wird verworfen. Keine Cloud-Aufrufe. Das Tageslimit zählt mit.'
-    : 'Gäste scannen den QR-Code und zeigen dir ihren Code. Alle freigegebenen Mikrofone senden an den Server. Er wählt automatisch ein Gerät aus. Bitte nacheinander sprechen.'
+    : 'Gäste scannen den QR-Code und zeigen dir ihren Code. Alle freigegebenen Mikrofone senden an den Server. Er wählt automatisch ein Gerät aus. ' +
+      (gpu ? 'Die Stimmtrennung arbeitet mit dem Ton dieses Geräts.' : 'Bitte nacheinander sprechen.')
   $('start').querySelector('span').textContent = check ? 'Mikrofone testen' : shared ? 'Tisch öffnen' : 'Live-Übersetzung starten'
 }
 $('shared').onchange = $('soundTest').onchange = setupDesk
@@ -49,7 +52,9 @@ function status(state, detail = '') {
   $('state').textContent = state
   $('feedback').textContent = detail
   $('feedback').hidden = !detail
-  $('mic').textContent = current?.media ? 'Mikrofon aktiv' : 'Mikrofon aus'
+  $('mic').textContent = !current?.media ? 'Mikrofon aus' : current.ready ? 'Mikrofon aktiv' : 'Mikrofon bereit'
+  $('warmup').hidden = !(current?.gpu && current.media && !current.ready)
+  $('signal').hidden = !(current?.ready && current.media && !current.shared)
   $('connection').textContent = current?.ready ? 'Verbunden' : current ? 'Verbindet …' : 'Getrennt'
   const live = !!current
   $('status').classList.toggle('on', !!current?.ready)
@@ -57,7 +62,7 @@ function status(state, detail = '') {
   $('start').querySelector('span').textContent = state === 'Pausiert' ? 'Fortsetzen' : 'Live-Übersetzung starten'
   if (state !== 'Pausiert') setupDesk()
   $('pause').hidden = !current?.ready || current.shared
-  $('stop').textContent = current?.shared ? 'Tisch beenden' : '■  Stopp'
+  $('stop').textContent = live && !current.ready ? 'Start abbrechen' : current?.shared ? 'Tisch beenden' : '■  Stopp'
   $('stop').hidden = !live && state !== 'Pausiert'
   $('notice').hidden = live
   for (const id of ['left','right','swap','micCheck','shared','soundTest','hostName','gpu']) if ($(id)) $(id).disabled = live || state === 'Pausiert'
@@ -87,6 +92,7 @@ function finish(state, detail) {
   current = null // Invalidate all pending permission, socket and worklet callbacks first.
   if (s) {
     clearInterval(s.timer)
+    clearInterval(s.waitTimer)
     clearTimeout(s.startup)
     s.lock?.release().catch(() => {})
     if (s.node) {
@@ -222,6 +228,26 @@ function renderPartial(s) {
   $('partial').hidden = lines.length === 0
 }
 
+function showWarmup(s) {
+  const start = performance.now()
+  const tick = () => {
+    const seconds = Math.floor((performance.now() - start) / 1000)
+    $('elapsed').textContent = Math.floor(seconds/60) + ':' + String(seconds%60).padStart(2,'0')
+  }
+  tick()
+  s.waitTimer = setInterval(tick,1000)
+}
+
+// Only the latest peak is retained. The meter never changes the PCM stream.
+function showLevel(s, data) {
+  const samples = new Int16Array(data)
+  for (let i=0; i<samples.length; i++) s.peak = Math.max(s.peak,Math.abs(samples[i]))
+  if (s.lastAudio - s.lastMeter < 100) return
+  $('level').value = Math.max(0,1 + Math.log10(Math.max(1,s.peak)/32768)/3)
+  s.peak = 0
+  s.lastMeter = s.lastAudio
+}
+
 async function start() {
   if (current) return
   const s = {aliases:new Map(),langs:[$('left').value,$('right').value], cards:new Map(), partial:new Map(), cleared:-1}
@@ -243,6 +269,10 @@ async function start() {
       const capture = navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false}).then(media => {
         if (current !== s) return stopMedia(media)
         s.media = media
+        if (s.gpu) {
+          showWarmup(s)
+          keepScreenOn(s)
+        }
         s.startup = setTimeout(() => fail(s.gpu ? 'GPU-Start dauert zu lange. Bitte später erneut versuchen.' : 'Audio startet nicht. Bitte Mikrofon erneut freigeben.'), s.gpu ? 275000 : 12000)
         const track = media.getAudioTracks()[0]
         track.onended = track.onmute = () => fail('Mikrofon unterbrochen. Bitte erneut starten und Zugriff erlauben.')
@@ -288,15 +318,19 @@ async function start() {
       }
       if (m.Type === 'error') return fail(m.Text)
       if (m.Type === 'ready') {
+        if (s.ready) return
         clearTimeout(s.startup)
+        clearInterval(s.waitTimer)
         s.ready = true
-        keepScreenOn(s)
+        if (!s.gpu) keepScreenOn(s)
         if (s.shared) {
           initDesk(s)
           command('host',{Name:$('hostName').value.trim() || 'Gastgeber'})
         }
         if (useMic) {
           s.lastAudio = performance.now()
+          s.lastMeter = s.lastAudio
+          s.peak = $('level').value = 0
           try {
             const node = s.node = new AudioWorkletNode(s.ctx,'pcm',{channelCount:1,channelCountMode:'explicit'})
             node.onprocessorerror = () => fail('Audiofehler. Bitte neu starten.')
@@ -305,12 +339,14 @@ async function start() {
               s.lastAudio = performance.now()
               if (ws.bufferedAmount > rate || performance.now() - last > 6500) return fail()
               ws.send(data)
+              if (!s.shared) showLevel(s,data)
             }
             s.source = s.ctx.createMediaStreamSource(s.media)
             s.source.connect(node).connect(s.ctx.destination)
           } catch { return fail('Audio konnte nicht gestartet werden. Bitte erneut freigeben.') }
         }
-        status(s.check ? 'Mikrofontest' : demo ? 'Demo läuft' : s.gpu ? 'Live · Modal GPU' : s.shared ? 'Tisch live' : 'Live')
+        const gpuState = (s.shared ? 'Tisch live' : 'Live') + ' · ' + (m.GPUName || 'Modal GPU')
+        status(s.check ? 'Mikrofontest' : demo ? 'Demo läuft' : s.gpu ? gpuState : s.shared ? 'Tisch live' : 'Live')
       }
       if (['segment','partial','dismiss'].includes(m.Type)) show(s,m)
     }
