@@ -288,7 +288,7 @@ func (a *app) adminPost(w http.ResponseWriter, r *http.Request) {
 	action := r.PostForm.Get("action")
 	switch action {
 	case "test-deepgram", "test-google":
-		if err := a.checkProvider(r.Context(), action); err != nil {
+		if err := a.checkProvider(r.Context(), action, uid, token); err != nil {
 			a.showAdmin(w, r, uid, token, err.Error())
 			return
 		}

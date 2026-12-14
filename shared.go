@@ -282,7 +282,7 @@ func (r *sharedRoom) setMute(p *seat, mute bool) {
 
 func (a *app) guest(w http.ResponseWriter, req *http.Request) {
 	spec, ok := parseSpec(req)
-	if !ok || req.Header.Get("Origin") != a.origin {
+	if !ok || !a.sameOrigin(req) {
 		http.Error(w, "Zugriff verweigert", 403)
 		return
 	}
@@ -297,7 +297,7 @@ func (a *app) guest(w http.ResponseWriter, req *http.Request) {
 	var once sync.Once
 	release := func() { once.Do(func() { <-a.joining }) }
 	defer release()
-	up := websocket.Upgrader{HandshakeTimeout: 5 * time.Second, CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == a.origin }}
+	up := websocket.Upgrader{HandshakeTimeout: 5 * time.Second, CheckOrigin: a.sameOrigin}
 	ws, err := up.Upgrade(w, req, nil)
 	if err != nil {
 		return
@@ -348,10 +348,11 @@ func (a *app) guest(w http.ResponseWriter, req *http.Request) {
 	}
 	r.seats = append(r.seats, p)
 	r.changed = true
+	waitingMessage := message{Type: "waiting", ID: int64(p.id), Text: p.code}
 	r.mu.Unlock()
 	release()
 	defer r.remove(p)
-	if !write(message{Type: "waiting", ID: int64(p.id), Text: p.code}) {
+	if !write(waitingMessage) {
 		return
 	}
 	go func() {

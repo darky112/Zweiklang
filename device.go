@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"encoding/binary"
-	"sync/atomic"
+	"sync"
 	"time"
 )
 
@@ -11,15 +11,16 @@ import (
 // mono PCM. One response is allowed per outstanding request.
 type deviceLink struct {
 	requests      chan []byte
-	replies       chan []byte
 	switchToModal chan struct{}
 	grant         chan struct{}
 	online        chan string
-	pending       atomic.Uint32
+	mu            sync.Mutex
+	pending       uint32
+	replies       chan []byte
 }
 
 func newDeviceLink() *deviceLink {
-	return &deviceLink{requests: make(chan []byte), replies: make(chan []byte, 1), switchToModal: make(chan struct{}), grant: make(chan struct{}), online: make(chan string)}
+	return &deviceLink{requests: make(chan []byte), switchToModal: make(chan struct{}), grant: make(chan struct{}), online: make(chan string)}
 }
 
 func (d *deviceLink) accept(b []byte) bool {
@@ -27,15 +28,18 @@ func (d *deviceLink) accept(b []byte) bool {
 		return false
 	}
 	id := binary.LittleEndian.Uint32(b)
-	if id == 0 || !d.pending.CompareAndSwap(id, 0) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if id == 0 || id != d.pending {
 		return false
 	}
-	select {
-	case d.replies <- b[4:]:
-		return true
-	default:
-		return false
+	d.pending = 0
+	// A single reply can still be in flight when the browser switches to
+	// Modal. Discard it without retaining PCM or disconnecting the table.
+	if d.replies != nil {
+		d.replies <- b[4:]
 	}
+	return true
 }
 
 func (d *deviceLink) compute(ctx context.Context, id uint32, raw []byte) []byte {
@@ -45,18 +49,31 @@ func (d *deviceLink) compute(ctx context.Context, id uint32, raw []byte) []byte 
 	for i := 0; i < len(raw); i += size {
 		data = append(data, mono16(raw[i:i+size])...)
 	}
-	d.pending.Store(id)
+	replies := make(chan []byte, 1)
+	d.mu.Lock()
+	d.pending, d.replies = id, replies
+	d.mu.Unlock()
+	sent := false
+	defer func() {
+		d.mu.Lock()
+		if !sent {
+			d.pending = 0
+		}
+		d.replies = nil
+		d.mu.Unlock()
+	}()
 	timer := time.NewTimer(650 * time.Millisecond)
 	defer timer.Stop()
 	select {
 	case d.requests <- data:
+		sent = true
 	case <-ctx.Done():
 		return nil
 	case <-timer.C:
 		return nil
 	}
 	select {
-	case reply := <-d.replies:
+	case reply := <-replies:
 		return reply
 	case <-ctx.Done():
 	case <-timer.C:

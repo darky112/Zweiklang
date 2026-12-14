@@ -96,6 +96,25 @@ func (f *fixture) post(path, body string) *httptest.ResponseRecorder {
 	f.server.Config.Handler.ServeHTTP(w, r)
 	return w
 }
+func TestRejectAmbiguousOrigin(t *testing.T) {
+	f := fixtureFor(t)
+	for _, path := range []string{"/stream", "/guest", "/logout", "/admin"} {
+		method := "GET"
+		if path == "/logout" || path == "/admin" {
+			method = "POST"
+		}
+		r := httptest.NewRequest(method, f.server.URL+path, nil)
+		r.AddCookie(f.session)
+		r.Header.Add("Origin", f.server.URL)
+		r.Header.Add("Origin", "https://example.invalid")
+		w := httptest.NewRecorder()
+		f.server.Config.Handler.ServeHTTP(w, r)
+		if w.Code != http.StatusForbidden {
+			t.Fatal(path, w.Code)
+		}
+	}
+}
+
 func (f *fixture) dial(origin, token string) (*websocket.Conn, *http.Response, error) {
 	h := http.Header{}
 	if origin != "" {

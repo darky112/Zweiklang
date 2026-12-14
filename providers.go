@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -24,6 +25,39 @@ import (
 )
 
 var providerFailure = errors.New("provider unavailable")
+
+// DialContext sets a deadline, but a pending HTTP upgrade can otherwise
+// outlive Stop until that deadline (up to four minutes for a cold GPU).
+func dialProvider(ctx context.Context, timeout time.Duration, endpoint string, headers http.Header) (*websocket.Conn, int, error) {
+	var stop func() bool
+	d := websocket.Dialer{HandshakeTimeout: timeout}
+	d.NetDialContext = func(dialCtx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(dialCtx, network, addr)
+		if err == nil {
+			// Use the caller's context. Gorilla cancels dialCtx on success.
+			stop = context.AfterFunc(ctx, func() { conn.Close() })
+		}
+		return conn, err
+	}
+	ws, resp, err := d.DialContext(ctx, endpoint, headers)
+	if stop != nil {
+		stop()
+	}
+	var status int
+	if resp != nil {
+		status = resp.StatusCode
+		if resp.Body != nil {
+			resp.Body.Close()
+		}
+	}
+	if ctx.Err() != nil {
+		if ws != nil {
+			ws.Close()
+		}
+		return nil, status, ctx.Err()
+	}
+	return ws, status, err
+}
 
 type deepgram struct {
 	key          string
@@ -135,11 +169,7 @@ func (d deepgram) parse(r dgResult) (event, error) {
 }
 
 func (d deepgram) Run(ctx context.Context, s streamSpec, audio <-chan []byte, out chan<- event) error {
-	dial := websocket.Dialer{HandshakeTimeout: 6 * time.Second}
-	ws, resp, err := dial.DialContext(ctx, d.endpoint(s), http.Header{"Authorization": {"Token " + d.key}})
-	if resp != nil && resp.Body != nil {
-		resp.Body.Close()
-	}
+	ws, _, err := dialProvider(ctx, 6*time.Second, d.endpoint(s), http.Header{"Authorization": {"Token " + d.key}})
 	if err != nil {
 		return providerFailure
 	}

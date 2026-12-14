@@ -62,8 +62,12 @@ func TestDevicePipeline(t *testing.T) {
 		t.Fatal("local output")
 	}
 	send(2)
-	receive(t, link.requests)
+	late := receive(t, link.requests)
 	receive(t, link.switchToModal)
+	copy(res, late[:4])
+	if !link.accept(res) || link.accept(res) || len(link.replies) != 0 {
+		t.Fatal("late local reply must be discarded exactly once")
+	}
 	if len(opened) != 0 {
 		t.Fatal("started before quota check")
 	}
@@ -112,10 +116,12 @@ func TestDeviceStopDuringProbe(t *testing.T) {
 	go func() {
 		done <- link.run(ctx, streamSpec{pairs[0], 16000}, frames, nil, make(fakeRecognizer, 1), nil, nil)
 	}()
-	receive(t, link.requests)
+	req := receive(t, link.requests)
 	cancel()
 	receive(t, done)
-	if len(link.replies) > 0 {
+	reply := make([]byte, outputSize+4)
+	copy(reply, req[:4])
+	if !link.accept(reply) || len(link.replies) > 0 {
 		t.Fatal("late audio")
 	}
 }

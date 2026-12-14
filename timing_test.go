@@ -84,7 +84,7 @@ func TestLatencyStats(t *testing.T) {
 	m.observe(s, message{}, base)
 	m.observe(s, success, base)
 	p := m.summary()
-	if p.Median != 1100 || p.P90 != 3001 || p.Fast != 8 || p.Failed != 1 || p.Percent() != 80 {
+	if p.Median != 1100 || p.P90 != 3001 || p.Average != 1311 || p.Fast != 8 || p.Failed != 1 || p.Percent() != 80 {
 		t.Fatal(p)
 	}
 	m.Total += 3
@@ -93,7 +93,7 @@ func TestLatencyStats(t *testing.T) {
 	m.observe(s, message{Lang: "de", Failed: true}, base)
 	m.observe(s, success, base)
 	p = m.summary()
-	if p.P90 != -1 || p.Unknown != 1 || p.Failed != 3 {
+	if p.P90 != -1 || p.Average != 1311 || p.Unknown != 1 || p.Failed != 3 {
 		t.Fatal(p)
 	}
 }

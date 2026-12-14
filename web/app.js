@@ -144,13 +144,14 @@ function finish(state, detail) {
     clearInterval(s.waitTimer)
     clearTimeout(s.startup)
     s.lock?.release().catch(() => {})
-    if (s.node) {
-      s.node.port.onmessage = null
-      s.node.disconnect()
-    }
+    if (s.node) s.node.port.onmessage = null
     stopMedia(s.media)
+    try { s.source?.disconnect(); s.node?.disconnect() } catch { /* already disconnected */ }
     s.ctx?.close().catch(() => {})
-    s.ws?.close()
+    if (s.ws) {
+      s.ws.onopen = s.ws.onmessage = s.ws.onerror = s.ws.onclose = null
+      s.ws.close()
+    }
     for (const card of s.cards.values()) retire(card)
   }
   $('partial').hidden = true
@@ -181,11 +182,15 @@ function clearHistory() {
   $('latest').hidden = true
   $('readOptions').hidden = true
   if (current) {
-    current.cleared = Math.max(current.cleared, ...current.cards.keys())
+    // Include unfinished tracks so late final results cannot restore cleared text.
+    const partialIDs = [...current.partial.values()].map(m => m.ID)
+    current.cleared = Math.max(current.cleared, ...current.cards.keys(), ...partialIDs)
     current.cards.clear()
+    current.partial.clear()
+    renderPartial(current)
   }
   $('clear').hidden = true
-  $('empty').hidden = !$('partial').hidden
+  $('empty').hidden = false
 }
 $('clear').onclick = clearHistory
 $('pause').onclick = () => finish('Pausiert')
@@ -232,6 +237,7 @@ function show(s, m) {
   $('empty').hidden = true
   if (m.Type === 'partial') {
     s.partial.set(m.Track,m)
+    $('clear').hidden = false
     $('partial').hidden = false
     renderPartial(s)
     return

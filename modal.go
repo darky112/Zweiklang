@@ -38,19 +38,11 @@ type modalTranscriber struct {
 }
 
 func (c modalSettings) connect(ctx context.Context) (*websocket.Conn, error) {
-	d := websocket.Dialer{HandshakeTimeout: 240 * time.Second}
 	headers := http.Header{}
 	headers.Set("Modal-Key", c.key)
 	headers.Set("Modal-Secret", c.secret)
-	ws, resp, err := d.DialContext(ctx, "wss://"+c.host+"/separate?device=1", headers)
-	if resp != nil && resp.Body != nil {
-		resp.Body.Close()
-	}
+	ws, code, err := dialProvider(ctx, 240*time.Second, "wss://"+c.host+"/separate?device=1", headers)
 	if err != nil {
-		code := 0
-		if resp != nil {
-			code = resp.StatusCode
-		}
 		return nil, modalFailure(code, err)
 	}
 	return ws, nil

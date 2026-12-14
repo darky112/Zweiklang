@@ -104,9 +104,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Ungültiges Audioformat oder Sprachpaar", 400)
 		return
 	}
-	up := websocket.Upgrader{HandshakeTimeout: 5 * time.Second, CheckOrigin: func(r *http.Request) bool {
-		return r.Header.Get("Origin") == a.origin
-	}}
+	up := websocket.Upgrader{HandshakeTimeout: 5 * time.Second, CheckOrigin: a.sameOrigin}
 	conn, err := up.Upgrade(w, r, nil)
 	if err != nil {
 		return
@@ -223,7 +221,6 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	if usingModal {
 		a.gpuBusy = true
-
 	}
 	if previous != nil {
 		previous.cancel()

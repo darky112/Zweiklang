@@ -190,7 +190,7 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.PostForm.Get("name"))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if !a.gate.begin(name) {
+	if !a.gate.begin("login:" + name) {
 		w.Header().Set("Retry-After", "60")
 		w.WriteHeader(429)
 		a.render(w, 0, "Zu viele Versuche. Bitte eine Minute warten.")

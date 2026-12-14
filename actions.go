@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"github.com/gorilla/websocket"
 )
 
 var invalidInput = errors.New("Bitte Eingaben prüfen und erneut versuchen.")
@@ -278,8 +276,12 @@ func sessionByID(tx *sql.Tx, id string) (int64, string, error) {
 	return 0, "", sql.ErrNoRows
 }
 
-func (a *app) checkProvider(parent context.Context, action string) error {
+func (a *app) checkProvider(parent context.Context, action string, uid int64, token string) error {
 	a.mu.Lock()
+	if a.valid(token) != uid || !a.isAdmin(uid) {
+		a.mu.Unlock()
+		return wrongTarget
+	}
 	keys, table, pause := a.keys, a.mode == "table", a.pauseMS
 	a.mu.Unlock()
 	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
@@ -297,11 +299,7 @@ func (a *app) checkProvider(parent context.Context, action string) error {
 		return invalidInput
 	}
 	d := deepgram{key: keys.deep, multichannel: table, pauseMS: pause}
-	dial := websocket.Dialer{HandshakeTimeout: 6 * time.Second}
-	ws, resp, err := dial.DialContext(ctx, d.endpoint(streamSpec{pairs[0], 16000}), http.Header{"Authorization": {"Token " + keys.deep}})
-	if resp != nil && resp.Body != nil {
-		resp.Body.Close()
-	}
+	ws, _, err := dialProvider(ctx, 6*time.Second, d.endpoint(streamSpec{pairs[0], 16000}), http.Header{"Authorization": {"Token " + keys.deep}})
 	if err != nil {
 		return errors.New("Deepgram-Test fehlgeschlagen. Schlüssel und Zugang zum EU-Endpunkt prüfen.")
 	}

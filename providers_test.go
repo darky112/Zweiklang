@@ -5,11 +5,77 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
 )
+
+func TestProviderCancelDuringUpgrade(t *testing.T) {
+	waiting, closed, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(waiting)
+		select {
+		case <-r.Context().Done():
+			close(closed)
+		case <-release:
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := dialProvider(ctx, 240*time.Second, "ws"+strings.TrimPrefix(server.URL, "http"), nil)
+		done <- err
+	}()
+	receive(t, waiting)
+	cancel()
+	if err := receive(t, done); err != context.Canceled {
+		t.Fatal(err)
+	}
+	receive(t, closed)
+}
+
+func TestProviderUpgrade(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/busy" {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		ws, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer ws.Close()
+		ws.SetReadDeadline(time.Now().Add(3 * time.Second))
+		if _, b, err := ws.ReadMessage(); err == nil {
+			ws.WriteMessage(websocket.BinaryMessage, b)
+		}
+	}))
+	defer server.Close()
+	addr := "ws" + strings.TrimPrefix(server.URL, "http")
+	if ws, code, err := dialProvider(t.Context(), time.Second, addr+"/busy", nil); err == nil || code != 429 || ws != nil {
+		t.Fatal("provider status lost", code, err)
+	}
+	ws, _, err := dialProvider(t.Context(), time.Second, addr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	ws.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if err := ws.WriteMessage(websocket.BinaryMessage, []byte{42}); err != nil {
+		t.Fatal(err)
+	}
+	if _, b, err := ws.ReadMessage(); err != nil || len(b) != 1 || b[0] != 42 {
+		t.Fatal("connection not usable after handshake", err)
+	}
+}
 
 func TestDeepgramContract(t *testing.T) {
 	u, err := url.Parse((deepgram{}).endpoint(streamSpec{pairs[0], 48000}))

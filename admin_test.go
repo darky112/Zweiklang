@@ -50,6 +50,32 @@ func (f *fixture) change(t *testing.T, fields string, status int) {
 		t.Fatalf("expected %d, got %d", status, w.Code)
 	}
 }
+func TestProviderCheckRequiresCurrentAdminSession(t *testing.T) {
+	f := adminFixture(t)
+	token := digest(f.session.Value)
+	uid := f.app.valid(token)
+	if uid == 0 || f.post("/logout", "").Code != 303 {
+		t.Fatal("logout")
+	}
+	for _, action := range []string{"test-google", "test-deepgram"} {
+		if err := f.app.checkProvider(t.Context(), action, uid, token); err != wrongTarget {
+			t.Fatal("stale session reached provider check", err)
+		}
+	}
+}
+
+func TestLoginAndConfirmationHaveDistinctCounters(t *testing.T) {
+	f := adminFixture(t)
+	for range 5 {
+		if f.post("/login", "name=admin%3A1&password=wrong").Code != 401 {
+			t.Fatal("login")
+		}
+	}
+	if f.post("/login", "name=admin%3A1&password=wrong").Code != 429 || !f.app.confirmAdmin(1, "fake-password") {
+		t.Fatal("login counter interferes with password confirmation")
+	}
+}
+
 func TestAdminPermissionAndCSRF(t *testing.T) {
 	f := fixtureFor(t)
 	if f.getPage("/admin").Code != 403 || strings.Contains(f.getPage("/").Body.String(), "/admin") {

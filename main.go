@@ -134,6 +134,11 @@ func run() error {
 	return nil
 }
 
+func (a *app) sameOrigin(r *http.Request) bool {
+	values := r.Header.Values("Origin")
+	return len(values) == 1 && values[0] == a.origin
+}
+
 func (a *app) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +185,7 @@ func (a *app) routes() http.Handler {
 			http.Redirect(w, r, localOrigin+"/", http.StatusFound)
 			return
 		}
-		if r.Host != u.Host || (r.Method == "POST" || r.URL.Path == "/stream") && r.Header.Get("Origin") != a.origin {
+		if r.Host != u.Host || (r.Method == "POST" || r.URL.Path == "/stream" || r.URL.Path == "/guest") && !a.sameOrigin(r) {
 			http.Error(w, "Zugriff verweigert", 403)
 			return
 		}

@@ -218,7 +218,21 @@ async function test() {
     await gpuPage.waitForSelector('#feedback')
     local.send(JSON.stringify({Type:'switched',GPUName:'NVIDIA L4'}))
     await gpuPage.getByText('Live · NVIDIA L4',{exact:true}).waitFor()
+    const unfinished = {Type:'partial',ID:17,Track:1,Text:'Erster Beitrag',Lang:'de'}
+    local.send(JSON.stringify(unfinished))
+    await gpuPage.waitForSelector('#partial')
+    await gpuPage.click('#clear')
+    assert.equal(await gpuPage.textContent('#partial'),'')
+    local.send(JSON.stringify({...unfinished,Type:'segment',Translation:'Первый',Target:'ru'}))
+    local.send(JSON.stringify({...unfinished,Type:'segment',ID:25,Text:'Weiter',Translation:'Дальше',Target:'ru'}))
+    await gpuPage.getByText('Дальше',{exact:true}).waitFor()
+    assert.deepEqual(await gpuPage.locator('.original').allTextContents(),['Weiter'])
+    await gpuPage.evaluate(() => {
+      current.node.disconnect = () => { throw new Error('already disconnected') }
+      window.capturedTrack = current.media.getAudioTracks()[0]
+    })
     await gpuPage.click('#stop')
+    assert.equal(await gpuPage.evaluate(() => window.capturedTrack.readyState),'ended')
     await gpuPage.evaluate(()=>{window.Worker=class {constructor(){throw Error('disabled')}}})
     await gpuPage.check('#gpu')
     await gpuPage.click('#start')

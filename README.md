@@ -10,6 +10,8 @@ Der [Ubuntu-Assistent für Modal](separator/MODAL.md#einrichtung-auf-dem-ubuntu-
 
 Für den optionalen [Test der Stimmtrennung auf einer Modal GPU](separator/MODAL.md) ab v0.5.1 bleibt Ubuntu der Hauptserver. Nur die Modellrechnung läuft extern. Der Test ist standardmäßig deaktiviert und erfordert eine separate Freischaltung. Vor einem echten Gespräch die zusätzliche Verarbeitung mit allen Beteiligten klären.
 
+Ab v0.8.1 bricht Zweiklang bei Stopp oder Verbindungsverlust auch einen noch laufenden WebSocket-Verbindungsaufbau zu Modal oder Deepgram ab. Beim automatischen Wechsel zu Modal verwirft der VPS eine verspätete Antwort des Hauptgeräts. Bereits gestartete Cloud-Ressourcen können beim Anbieter noch Kosten verursachen.
+
 ## Automatische Gerätewahl ab v0.8.0
 
 Als Admin im Live-Modus mit konfiguriertem Modal-Zugang **Stimmen trennen** aktivieren. Vor dem Start alle Beteiligten über die Übertragung an VPS, Hauptgerät und gegebenenfalls Modal im EWR sowie Deepgram und Google informieren. Ohne aktivierte Trennung startet weder ein Gerätetest noch Modal.
@@ -72,7 +74,7 @@ Ein eigenes Passwort mit mindestens zwölf Zeichen zweimal verdeckt eingeben. Es
 1. Auf dem **gleichen Rechner** in aktuellem Chrome [http://localhost:8080](http://localhost:8080) öffnen. Die lokale Demo leitet den Aufruf von `http://127.0.0.1:8080/` automatisch auf diese Adresse weiter. Secure-Cookies bleiben auch lokal aktiviert. Diese HTTP-Ausnahme gilt in der Konfiguration nur für die lokale Demo. Für Safari auf dem iPhone die HTTPS-Adresse über Caddy verwenden.
 2. Anmelden, Sprachen ggf. tauschen und **Live-Übersetzung starten** antippen. Ohne Häkchen läuft die Demo ohne Mikrofon. Das Häkchen „Mikrofon testen“ prüft Freigabe und PCM-Übertragung zum eigenen Go-Server. Er verwirft den Ton, die Sätze bleiben simuliert. Die Demo sendet nichts an KI-Anbieter.
 3. Der erste Beispielsatz wird schrittweise sichtbar. Nach etwa fünf Sekunden erscheinen drei gleichzeitige, simulierte Stimmen A–C. Später fragt ein Beitrag nach der Sprache. Über **Deutsch** oder **Russisch** unter dem Beitrag die Sprache des Originals wählen. Die Demo kennt nur feste Satzpaare. Eine absichtlich falsche Zuordnung kann denselben Text als Ziel ergeben.
-4. **Pause** beendet Mikrofon und Stream. **Fortsetzen** öffnet einen neuen Stream. **Stopp** gibt die Sprachwahl wieder frei. Bereits gelesene Beiträge bleiben im Tab. **Leeren** entfernt die sichtbare Historie. Korrekturen sind nur im laufenden Stream möglich. Ein neuer Demostream beginnt wieder beim ersten Satz.
+4. **Pause** beendet Mikrofon und Stream. **Fortsetzen** öffnet einen neuen Stream. **Stopp** gibt die Sprachwahl wieder frei. Bereits gelesene Beiträge bleiben im Tab. **Leeren** entfernt auf dem Hauptgerät auch gerade sichtbare vorläufige Texte. Verspätete Ergebnisse für diese Beiträge bleiben ausgeblendet. Die Anzeige anderer Geräte am Tisch bleibt unverändert. Korrekturen sind nur im laufenden Stream möglich. Ein neuer Demostream beginnt wieder beim ersten Satz.
 5. Beim Abmelden wird die Sitzung widerrufen. Den Server mit Strg+C beenden.
 
 ## Administration

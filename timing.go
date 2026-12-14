@@ -75,6 +75,7 @@ type performance struct {
 type measurement struct {
 	performance
 	samples []int
+	sumMS   int64
 }
 
 func (m *measurement) observe(s *segment, msg message, now time.Time) {
@@ -94,22 +95,21 @@ func (m *measurement) observe(s *segment, msg message, now time.Time) {
 		return
 	}
 	ms := int((now.Sub(s.origin) + time.Millisecond - 1) / time.Millisecond)
-	m.samples = append(m.samples, ms)
+	// Each stable update sends a report. Keep reads constant time even
+	// when a long conversation has accumulated thousands of samples.
+	i, _ := slices.BinarySearch(m.samples, ms)
+	m.samples = slices.Insert(m.samples, i, ms)
+	m.sumMS += int64(ms)
 	if ms <= 3000 {
 		m.Fast++
 	}
 }
 func (m *measurement) summary() performance {
 	p := m.performance
-	slices.Sort(m.samples)
 	p.Failed = p.Total - len(m.samples) - p.Unknown // includes pending at stream end
 	p.Average, p.Median, p.P90 = -1, -1, -1
 	if n := len(m.samples); n > 0 {
-		var sum int64
-		for _, ms := range m.samples {
-			sum += int64(ms)
-		}
-		p.Average = int(sum / int64(n))
+		p.Average = int(m.sumMS / int64(n))
 	}
 	// Failures sort after measurable successes. Use nearest rank for P90.
 	if p.Total > 0 {
