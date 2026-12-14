@@ -81,6 +81,8 @@ function retire(card) {
 function finish(state, detail) {
   const s = current
   if ($('gpu') && state !== 'Pausiert') $('gpu').checked = false
+  $('rename').close()
+  for (const button of $('history').querySelectorAll('button.voice')) button.replaceWith(button.textContent)
   clearDesk()
   current = null // Invalidate all pending permission, socket and worklet callbacks first.
   if (s) {
@@ -127,6 +129,30 @@ function element(tag, cls, value, lang) {
   if (lang) el.lang = lang
   return el
 }
+function voiceName(s,id) {
+  return s.aliases.get(id) || (demo ? 'Demo ' : 'Stimme ') + id
+}
+$('history').addEventListener('click', event => {
+  const button = event.target.closest('button.voice')
+  if (!button || !current || current.shared) return
+  const id = button.dataset.speaker
+  $('rename').dataset.speaker = id
+  $('renameTitle').textContent = 'Stimme ' + id + ' benennen'
+  $('alias').value = current.aliases.get(id) || ''
+  $('rename').showModal()
+})
+$('cancelRename').onclick = () => $('rename').close()
+$('rename').onclose = () => { $('alias').value = '' }
+$('renameForm').onsubmit = () => {
+  if (!current) return
+  const id = $('rename').dataset.speaker
+  current.aliases.set(id,$('alias').value.trim())
+  for (const button of $('history').querySelectorAll('button.voice')) {
+    if (button.dataset.speaker === id) button.textContent = voiceName(current,id)
+  }
+  renderPartial(current)
+}
+
 function show(s, m) {
   if (s.cleared >= m.ID) return
   $('empty').hidden = true
@@ -154,7 +180,6 @@ function show(s, m) {
     list.insertBefore(card, after.length ? s.cards.get(Math.min(...after)) : null)
     s.cards.set(m.ID,card)
   }
-  const who = m.Speaker ? ' · ' + (demo ? 'Demo ' : 'Stimme ') + m.Speaker : ''
   const label = m.Lang ? names.get(m.Lang) + ' → ' + names.get(m.Target) : 'Sprache unklar'
   const choice = element('div','choose',m.Lang ? 'Original' : 'Bitte wählen')
   function choose(lang) {
@@ -172,7 +197,17 @@ function show(s, m) {
     retry.onclick = () => choose(m.Lang)
     choice.append(retry)
   }
-  card.replaceChildren(element('small','direction',label + who),
+  const direction = element('small','direction',label)
+  if (m.Microphone) direction.append(' · Mikrofon ' + m.Microphone)
+  if (m.Speaker && !s.shared) {
+    const button = element('button','voice',voiceName(s,m.Speaker))
+    button.dataset.speaker = m.Speaker
+    button.title = 'Stimme benennen'
+    direction.append(' · ',button)
+  } else if (m.Speaker && (!m.Microphone || m.Track)) {
+    direction.append(' · ' + (demo ? 'Demo ' : 'Stimme ') + m.Speaker)
+  }
+  card.replaceChildren(direction,
     element('p','original',m.Text,m.Lang),
     element('p',m.Translation ? 'translation' : 'pending',
       m.Translation || (m.Failed ? 'Übersetzung fehlgeschlagen' : m.Lang ? 'Übersetze …' : 'Welche Sprache wurde gesprochen?'),m.Translation && m.Target),choice)
@@ -183,13 +218,13 @@ function show(s, m) {
 function renderPartial(s) {
   const lines = [...s.partial.values()].sort((a,b) => a.ID-b.ID)
   $('partial').replaceChildren(...lines.map(m =>
-    element('div','', (m.Speaker ? m.Speaker + ' · ' : '') + m.Text + ' …',m.Lang)))
+    element('div','', (m.Speaker ? voiceName(s,m.Speaker) + ' · ' : '') + m.Text + ' …',m.Lang)))
   $('partial').hidden = lines.length === 0
 }
 
 async function start() {
   if (current) return
-  const s = {langs:[$('left').value,$('right').value], cards:new Map(), partial:new Map(), cleared:-1}
+  const s = {aliases:new Map(),langs:[$('left').value,$('right').value], cards:new Map(), partial:new Map(), cleared:-1}
   s.shared = $('shared').checked
   s.check = s.shared && $('soundTest').checked
   s.gpu = !s.check && !!$('gpu')?.checked

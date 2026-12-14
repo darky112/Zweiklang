@@ -3,6 +3,12 @@
 {{define "password"}}<label>Neues Passwort<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="512" placeholder="Mindestens 12 Zeichen" required></label>{{end}}
 {{define "deep"}}{{if .DeepReady}}<span class="tag good">Hinterlegt</span>{{else}}<span class="tag warm">Fehlt</span>{{end}}{{end}}
 {{define "google"}}{{if .GoogleReady}}<span class="tag good">Hinterlegt</span>{{else}}<span class="tag warm">Fehlt</span>{{end}}{{end}}
+{{define "gpuQuota"}}
+ <p>Modal T4 · {{duration .GPUSeconds}} von {{duration .GPULimit}} im UTC-Monat{{if .GPUBusy}} · in Betrieb{{end}}</p>
+ {{if .GPULimit}}<progress value="{{.GPUSeconds}}" max="{{.GPULimit}}" aria-label="Genutzte T4-Zeit"></progress>{{end}}
+ {{if ge .GPUSeconds .GPULimit}}<p>Das lokale GPU-Limit ist erreicht. Live ohne Stimmtrennung bleibt verfügbar.</p>{{end}}
+ <small>Reservierte Gesprächszeit aller Konten inklusive Verbindungsaufbau. Kein Guthabenabgleich. Für Kosten durch Tests, Container und andere Nutzung das Budget direkt bei Modal begrenzen.</small>
+{{end}}
 {{define "chart"}}
 <section class="panel">
  <div class="section-title"><h2>Letzte 7 Tage</h2><strong>{{duration .Week}}</strong></div>
@@ -175,6 +181,7 @@
    {{template "csrf" .CSRF}}<input type="hidden" name="provider" value="google">{{template "operations"}} </form></details>{{end}}
  </section>
  <section class="panel"><div class="section-title"><h2>Modal T4</h2>{{if .GPU}}<span class="tag good">Konfiguriert</span>{{else}}<span class="tag">Aus</span>{{end}}</div>
+ {{template "gpuQuota" .}}
  <p>Optionaler Admin-Test im Live-Modus. Serverzugang in der systemd-Umgebung einrichten und mit check-modal prüfen. Aktivierung pro Gespräch auf der Startseite. Bei der Auswahl können zusätzliche Kosten für GPU und vier Audiokanäle entstehen.</p></section>
  <section class="panel"><div class="section-title"><h2>Lokale Stimmtrennung</h2>{{if .Socket}}<span class="tag good">Socket vorhanden</span>{{else}}<span class="tag">Kein Socket</span>{{end}}</div>
  <p>Der lokale Dienst wird auf dem VPS eingerichtet. Ein vorhandener Socket bestätigt noch keine erfolgreiche Trennung. Der Hugging-Face-Token wird nur beim Modelldownload im Terminal benötigt.</p></section>
@@ -189,6 +196,13 @@
     <option value="table" {{if eq .Mode "table"}}selected{{end}}>Lokale Stimmtrennung · experimentell</option>
    </select></label>
    <small>Für mehrere Telefone „Live“ wählen und auf der Startseite den gemeinsamen Tisch aktivieren. Ein Audiokanal pro Tisch. Beide Live-Modi benötigen HTTPS und beide API-Zugänge. Lokale Stimmtrennung am Einzelgerät benötigt einen separaten Dienst und vier Kanäle.</small>
+   <label>Sprechpause bis zum Satzende<select name="pause_ms">
+    <option value="0" {{if eq .PauseMS 0}}selected{{end}}>Automatisch · 800 ms / getrennt 300 ms</option>
+    <option value="400" {{if eq .PauseMS 400}}selected{{end}}>Schnell · 400 ms</option>
+    <option value="800" {{if eq .PauseMS 800}}selected{{end}}>Ausgewogen · 800 ms</option>
+    <option value="1200" {{if eq .PauseMS 1200}}selected{{end}}>Diskussion · 1.200 ms</option>
+   </select></label>
+   <small>Gilt für neue Live-Gespräche, auch mit Stimmtrennung. Längere Pausen lassen mehr Zeit zum Nachdenken und können die Übersetzung verzögern.</small>
    <label>Sprachpaar beim Start<select name="order">
     <option value="de-ru" {{if not .Reversed}}selected{{end}}>Deutsch ↔ Russisch</option>
     <option value="ru-de" {{if .Reversed}}selected{{end}}>Russisch ↔ Deutsch</option>
@@ -208,7 +222,20 @@
  </section>
 {{else if eq .Page "usage"}}
  <h1>Nutzung</h1>
+ {{if or .GPU .GPUSeconds}}<section class="panel"><h2>GPU-Zeit</h2>{{template "gpuQuota" .}}</section>{{end}}
  {{template "chart" .}}
+ <section class="panel">
+  <h2>Übersetzungszeit · letzte 20 Gespräche</h2>
+  <p>Vom letzten erkannten Wort am Server bis zur ersten fertigen Übersetzung. Am Tisch beginnt die Messung nach der Mikrofonwahl. Übertragung zum Handy und Anzeige fehlen.</p>
+  {{range .Reports}}
+  <details>
+   <summary>#{{.ID}} · {{if eq .Mode 0}}Einzelgerät{{else if eq .Mode 1}}Tisch{{else if eq .Mode 2}}Lokal getrennt{{else if eq .Mode 3}}Modal{{else}}Tisch mit Modal{{end}} · {{.Pause}} ms Pause · {{printf "%.1f" .Percent}} % in ≤ 3 s</summary>
+   <p>{{.Total}} Abschnitte · {{.Fast}} in ≤ 3 s · {{.Failed}} fehlgeschlagen · {{.Unknown}} ohne Zeitmarke</p>
+   <p>Median {{template "ms" .Median}} · P90 {{template "ms" .P90}} · Mittelwert {{template "ms" .Average}}</p>
+  </details>
+  {{else}}<p>Noch keine abgeschlossenen Live-Gespräche mit erkannten Beiträgen.</p>{{end}}
+  <small>Manuelle Sprachwahl vor dem ersten Ergebnis, Fehler und offene Beiträge zählen als Fehlschläge. Auch fehlende Zeitmarken verfehlen das Ziel. Bei zu wenigen Messwerten steht „–“. Der Mittelwert nutzt nur gemessene Erfolge. Inhaltliche Fehler und überhörte Beiträge brauchen eine manuelle Prüfung.</small>
+ </section>
  <section class="panel"><h2>Zeit pro Konto</h2>
  {{range .Users}}<div class="line"><strong>{{.Name}}</strong><div><b>{{duration .Used}} heute</b><small>{{duration .Week}} in 7 Tagen · {{if .Limit}}{{.Limit}}{{else}}{{$.Daily}}{{end}} min/Tag</small></div></div>{{end}}
  </section>
@@ -237,3 +264,4 @@
  {{template "confirm"}}<button name="operation" value="environment">Servervorgabe verwenden</button>
  <button class="danger" name="operation" value="disable">Zugang deaktivieren</button>
 {{end}}
+{{define "ms"}}{{if lt . 0}}–{{else}}{{.}} ms{{end}}{{end}}

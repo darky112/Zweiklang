@@ -122,11 +122,18 @@ func TestTableAdmissionAndSharedTranslation(t *testing.T) {
 	stt.emit <- event{Start: 12100000, End: 13000000, Text: "HALLO!", Lang: "de", Final: true}
 	for _, ws := range []*websocket.Conn{host, guest} {
 		var got int
-		for got < 2 {
+		dismissed := false
+		for got < 2 || !dismissed {
 			var m packet
 			ws.SetReadDeadline(time.Now().Add(2 * time.Second))
 			if err := ws.ReadJSON(&m); err != nil {
 				t.Fatal(err)
+			}
+			if m.Type == "dismiss" {
+				if dismissed || m.ID != 12100000 {
+					t.Fatal("wrong duplicate")
+				}
+				dismissed = true
 			}
 			if m.Type == "segment" {
 				got++

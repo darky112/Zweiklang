@@ -55,10 +55,11 @@ func (r dgResult) parts(e event) []event {
 					return whole
 				}
 			}
-			parts = append(parts, event{Start: start, Text: tokens[i], Lang: language, Speaker: speaker, Final: true})
+			parts = append(parts, event{Start: start, wordStart: int64(math.Round(w.Start * 1e6)), Text: tokens[i], Lang: language, Speaker: speaker, Final: true})
 		} else {
 			parts[len(parts)-1].Text += " " + tokens[i]
 		}
+		parts[len(parts)-1].wordEnd = int64(math.Round(w.End * 1e6))
 	}
 	if len(parts) < 2 {
 		return whole
@@ -170,6 +171,7 @@ func (b *turnBuffer) push(r dgResult, now time.Time) []event {
 			} else {
 				b.confirmed.Text += " " + piece.Text
 				b.confirmed.End = piece.End
+				b.confirmed.wordEnd = piece.wordEnd
 			}
 		}
 		if r.SpeechFinal {

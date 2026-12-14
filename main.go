@@ -65,6 +65,7 @@ type activeStream struct {
 type app struct {
 	config
 	paused, reversed bool
+	pauseMS          int
 	keys             providerKeys
 	keyPath          string
 	db               *sql.DB
@@ -72,6 +73,7 @@ type app struct {
 	mt               Translator
 	gate             loginGate
 	mu               sync.Mutex
+	gpuBusy          bool // protected by mu
 	active           map[int64]*activeStream
 	invites          sync.Map
 	joining          chan struct{}

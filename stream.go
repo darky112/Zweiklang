@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -33,7 +34,7 @@ type control struct {
 	Name, Code string
 }
 
-func readClient(ctx context.Context, conn *websocket.Conn, size int, audio chan<- []byte, commands chan<- control) {
+func readClient(ctx context.Context, conn *websocket.Conn, size int, audio chan<- []byte, commands chan<- control, clock *frameClock) {
 	conn.SetReadLimit(int64(size))
 	start := time.Now()
 	frames, controls := 0, 0
@@ -50,6 +51,7 @@ func readClient(ctx context.Context, conn *websocket.Conn, size int, audio chan<
 			if len(b) != size || frames > 50+int(elapsed/(20*time.Millisecond)) {
 				return
 			}
+			clock.mark(time.Now(), 0, "")
 			select {
 			case audio <- b:
 			default:
@@ -122,6 +124,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		fail("Konto nicht verfügbar. Bitte neu anmelden.")
 		return
 	}
+	pause := a.pauseMS
 	mode, stt, mt, limit := a.mode, a.stt, a.mt, a.daily
 	shared := r.URL.Query().Get("shared") == "1"
 	gpu := r.URL.Query().Get("gpu") == "1"
@@ -138,7 +141,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 			fail("Modal-Test nicht freigegeben. Bitte neu laden.")
 			return
 		}
-		stt = modalTranscriber{cfg, deepgram{key: a.keys.deep, multichannel: true}}
+		stt = modalTranscriber{cfg, deepgram{pauseMS: pause, key: a.keys.deep, multichannel: true}}
 		channels = 4
 	} else if check {
 		stt = micCheck{}
@@ -146,7 +149,7 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		duration = min(duration, 3*time.Minute)
 	} else if mode == "table" {
 		if shared {
-			stt = deepgram{key: a.keys.deep}
+			stt = deepgram{pauseMS: pause, key: a.keys.deep}
 		} else {
 			channels = 4
 		}
@@ -171,6 +174,14 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		fail("Sitzung abgelaufen oder Konto bereits in Benutzung.")
 		return
 	}
+	if gpu && a.gpuBusy {
+		a.mu.Unlock()
+		fail("Die T4 verarbeitet bereits ein Gespräch. Bitte später erneut versuchen.")
+		return
+	}
+	if gpu {
+		a.gpuBusy = true
+	}
 	if previous != nil {
 		previous.cancel()
 	}
@@ -178,6 +189,9 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
+		if gpu {
+			a.gpuBusy = false
+		}
 		if a.active[uid] == current {
 			delete(a.active, uid)
 		}
@@ -185,10 +199,20 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	deadline, _ := ctx.Deadline()
-	remaining, ok := a.reserve(uid, limit, channels)
+	reserve := func() (int, bool) {
+		left, ok := a.reserveStream(uid, limit, channels, gpu, usageDay())
+		if !ok {
+			if left < 0 {
+				fail("Monatslimit für Modal T4 erreicht. Ohne Stimmtrennung neu starten.")
+			} else {
+				fail("Tageslimit erreicht oder Zähler nicht verfügbar.")
+			}
+		}
+		return left, ok
+	}
+	remaining, ok := reserve()
 	available := func() int { return min(remaining, int(time.Until(deadline)/time.Second)+1) }
 	if !ok {
-		fail("Tageslimit erreicht oder Zähler nicht verfügbar.")
 		return
 	}
 	// End all pipelines on a read failure, even while a provider is connecting.
@@ -213,8 +237,31 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 			input = nil
 		}
 	}
+	var clock, inputClock *frameClock
+	var stats measurement
+	if channels > 0 {
+		clock = &frameClock{}
+		if !shared {
+			inputClock = clock
+		}
+		stats.Pause = endpointMS(pause, channels == 4)
+		if shared {
+			stats.Mode = 1
+		}
+		if gpu {
+			stats.Mode += 3
+		} else if channels == 4 {
+			stats.Mode = 2
+		}
+		defer func() {
+			cancel()
+			if err := stats.save(a.db); err != nil {
+				log.Print("Gesprächsstatistik konnte nicht gespeichert werden")
+			}
+		}()
+	}
 	size := 2 * spec.rate / 50
-	go func() { defer cancel(); readClient(ctx, conn, size, input, commands) }()
+	go func() { defer cancel(); readClient(ctx, conn, size, input, commands, inputClock) }()
 	if shared {
 		spec.rate = 16000
 	}
@@ -263,9 +310,8 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 			}
 			m.Type = "alive"
 		case <-quota.C:
-			remaining, ok = a.reserve(uid, limit, channels)
+			remaining, ok = reserve()
 			if !ok {
-				fail("Tageslimit erreicht oder Zähler nicht verfügbar.")
 				return
 			}
 			m = message{Type: "alive", Seconds: available()}
@@ -296,10 +342,16 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 					if !writeRoom(invite) || !writeRoom(room.state()) {
 						return
 					}
-					go room.mix(audio)
+					go room.mix(audio, clock)
 				}
 			} else {
 				m, err = c.accept(e)
+				if clock != nil && m.Type == "segment" {
+					seg := c.segments[m.ID]
+					seg.origin, seg.mic = clock.lookup(e)
+					m.Microphone = seg.mic
+					stats.Total++
+				}
 			}
 		case cmd := <-commands:
 			if cmd.Type == "choose" && spec.other(cmd.Lang) != "" {
@@ -318,6 +370,9 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			fail("Ein Textabschnitt war zu groß. Bitte neu starten.")
 			return
+		}
+		if clock != nil && m.Type == "segment" {
+			stats.observe(c.segments[m.ID], m, time.Now())
 		}
 		if !send(m) {
 			return

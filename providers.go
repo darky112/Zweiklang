@@ -28,16 +28,26 @@ var providerFailure = errors.New("provider unavailable")
 type deepgram struct {
 	key          string
 	multichannel bool
+	pauseMS      int
+}
+
+func endpointMS(pause int, multi bool) int {
+	if pause != 0 {
+		return pause
+	}
+	if multi {
+		return 300
+	}
+	return 800
 }
 
 func (d deepgram) endpoint(s streamSpec) string {
 	q := url.Values{
 		"model": {"nova-3"}, "language": {"multi"}, "language_hint": {s.First, s.Second},
 		"mip_opt_out": {"true"}, "encoding": {"linear16"}, "channels": {"1"}, "sample_rate": {strconv.Itoa(s.rate)},
-		"interim_results": {"true"}, "punctuate": {"true"}, "endpointing": {"800"}, "diarize_model": {"v1"},
+		"interim_results": {"true"}, "punctuate": {"true"}, "endpointing": {strconv.Itoa(endpointMS(d.pauseMS, d.multichannel))}, "diarize_model": {"v1"},
 	}
 	if d.multichannel {
-		q.Set("endpointing", "300")
 		q.Del("diarize_model")
 		q.Set("multichannel", "true")
 		q.Set("channels", "4")
@@ -48,7 +58,7 @@ func (d deepgram) endpoint(s streamSpec) string {
 type dgWord struct {
 	Word       string
 	Punctuated string `json:"punctuated_word"`
-	Start      float64
+	Start, End float64
 	Language   string
 	Speaker    *int
 }
@@ -77,6 +87,10 @@ func (d dgResult) parse() event {
 	e := event{Start: int64(math.Round(d.Start * 1e6)), Text: alt.Transcript, Final: d.Final}
 	if d.Duration > 0 {
 		e.End = int64(math.Round((d.Start + d.Duration) * 1e6))
+	}
+	if n := len(alt.Words); n > 0 {
+		e.wordStart = int64(math.Round(alt.Words[0].Start * 1e6))
+		e.wordEnd = int64(math.Round(alt.Words[n-1].End * 1e6))
 	}
 	// Hints only bias recognition. Conflicting or absent evidence requires a human.
 	langs := map[string]bool{}

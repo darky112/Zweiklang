@@ -164,7 +164,7 @@ func (s *micSelector) next(seats []*seat) []byte {
 	return active.current
 }
 
-func (r *sharedRoom) mix(out chan<- []byte) {
+func (r *sharedRoom) mix(out chan<- []byte, clock *frameClock) {
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
 	var selector micSelector
@@ -176,7 +176,15 @@ func (r *sharedRoom) mix(out chan<- []byte) {
 		case <-tick.C:
 			r.mu.Lock()
 			frame := selector.next(r.seats)
-			r.elapsed += 20000
+			r.elapsed += frameUS
+			var name string
+			for _, p := range r.seats {
+				if p.id == selector.active {
+					name = p.name
+					break
+				}
+			}
+			clock.mark(time.Now(), selector.active, name)
 			if r.active != selector.active {
 				r.active = selector.active
 				r.changed = true

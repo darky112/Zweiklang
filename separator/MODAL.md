@@ -2,6 +2,24 @@
 
 Zweiklang bleibt auf Ubuntu. Caddy, Login, SQLite, Einladungen, Mikrofonwahl, Deepgram EU und Google EU bleiben am VPS. Nur ein angemeldeter Admin im Modus **Live** kann pro Gespräch die experimentelle Trennung auf Modal zuschalten. Der normale Tisch, die Demo und der Mikrofontest benötigen keinen Modal-Zugang. Der lokale Trenndienst und der Modus `table` sind für Modal überflüssig.
 
+## Lokal ohne Cloudkonto testen
+
+Ab v0.5.2 kann der Go-Client mit dem echten Python-WebSocket-Handler auf 127.0.0.1 sprechen. Der Test startet einen temporären Server mit simulierten Modellausgaben und beendet ihn anschließend. Kein Mikrofon, kein Abruf von Modellen, keine Zugangsdaten, keine externen KI-Dienste. In einer Python-3.12-Testumgebung im Repo unter PowerShell ausführen.
+
+```powershell
+python -m pip install numpy==1.26.4 scipy==1.13.1 uvicorn==0.47.0 websockets==16.0
+$env:T4_LOOPBACK = "1"
+go test -count=1 -run '^TestT4' -v .
+```
+
+Der Test prüft zehn synthetische Messblöcke und die Verarbeitung mit 16, 44,1 und 48 kHz. Die simulierten Modelle erzeugen drei Töne und wechseln die Reihenfolge ihrer Ausgänge. Der Test erwartet drei stabile Spuren und einen stillen vierten Kanal. Er misst keine reale GPU-Geschwindigkeit oder Stimmtrennqualität. Die GitHub-Tests nutzen denselben lokalen Ablauf.
+
+## Monatliches Testbudget
+
+* In Modal unter **Usage & Billing** das [Workspace-Budget](https://modal.com/docs/guide/budgets) auf höchstens das tatsächlich verfügbare Guthaben begrenzen. Bei 30 USD verfügbarem Guthaben beispielsweise 30 USD Gesamtverbrauch und, sofern einstellbar, 0 USD zusätzliche Ausgaben. Die Verbrauchsgrenze gilt vor Anrechnung der Credits. Der Spend Limit begrenzt die eigenen Ausgaben danach. Auch andere Jobs im Workspace verbrauchen Guthaben.
+* Ab v0.5.2 begrenzt `MODAL_MONTHLY_MINUTES` die GPU-Gesprächszeit aller Konten auf diesem Server gemeinsam. Voreinstellung 1.800 Minuten pro UTC-Kalendermonat. Der Wert 0 oder eine ungültige Zahl sperrt neue GPU-Gespräche. Nach Änderungen den Go-Dienst außerhalb eines Gesprächs neu starten. Die Anzeige unter **Admin → API-Zugänge** und bei aktiver GPU-Konfiguration unter **Nutzung** zeigt die in SQLite reservierten Fünf-Sekunden-Blöcke einschließlich Verbindungsaufbau. Das Zurücksetzen des Tageslimits verändert diesen Zähler nicht. Der normale Tisch bleibt ohne GPU nutzbar.
+* Die lokale Zeitgrenze ist kein Kostendeckel. Der Abrechnungszeitraum bei Modal kann abweichen. Modellvorbereitung, `check-modal`, Container-Nachlauf, Netz, Speicher und andere Jobs werden vom lokalen Zähler nicht erfasst. Auch Deepgram und Google separat begrenzen.
+
 ## Vor dem Test
 
 * Auf [Modal](https://modal.com/) einen eigenen privaten Workspace für Zweiklang anlegen. Unter [Pricing](https://modal.com/pricing) Kontingent, GPU, Prozessor, RAM und Netz prüfen. [Region selection](https://modal.com/docs/guide/region-selection) beschreibt die Zuschläge. Ein Container maximal, kein dauerhaft warmer Container. Start, Leerlauf bis zum Herunterfahren und wiederholte Tests können Kosten verursachen. Die Admin-Kostenschätzung berücksichtigt Modal nicht. Vier Deepgram-Kanäle können erheblich mehr kosten als ein normaler Tisch.
@@ -25,10 +43,11 @@ Der erste Lauf baut das Python-3.12-Image und lädt die Modelle. Bei Fehlern vor
 
 ## Auf dem VPS
 
-Als root sicherstellen, dass die App mindestens v0.5.1 zeigt. Mit `nano /etc/translater/translater.env` die folgenden vier Zeilen ergänzen. Platzhalter im Editor ersetzen, alle übrigen Einstellungen beibehalten. Nur den Host der eigenen Funktion ohne Protokoll, Pfad oder Slash verwenden.
+Als root sicherstellen, dass die App mindestens v0.5.1 zeigt. Mit `nano /etc/translater/translater.env` die folgenden Zeilen ergänzen. Platzhalter im Editor ersetzen, alle übrigen Einstellungen beibehalten. Nur den Host der eigenen Funktion ohne Protokoll, Pfad oder Slash verwenden.
 
 ```ini
 MODAL_ENABLE=0
+MODAL_MONTHLY_MINUTES=1800
 MODAL_HOST=DEIN-HOST.modal.run
 MODAL_PROXY_KEY=TOKEN-ID
 MODAL_PROXY_SECRET=TOKEN-SECRET

@@ -57,7 +57,10 @@ func (a *app) modify(actor int64, token string, r *http.Request) (string, error)
 	var blob []byte
 	var err error
 	if action == "settings" {
-		opts = options{f.Get("mode"), number(f.Get("minutes")), number(f.Get("daily")), f.Get("paused") == "on", f.Get("order") == "ru-de"}
+		opts = options{f.Get("mode"), number(f.Get("minutes")), number(f.Get("daily")), f.Get("paused") == "on", f.Get("order") == "ru-de", opts.PauseMS}
+		if f.Has("pause_ms") {
+			opts.PauseMS = number(f.Get("pause_ms"))
+		}
 		if !opts.valid() {
 			return "", invalidInput
 		}
@@ -92,7 +95,7 @@ func (a *app) modify(actor int64, token string, r *http.Request) (string, error)
 		if len(a.active) > 0 && !opts.Paused {
 			return "", errors.New("Es laufen noch Gespräche. Bitte zuerst die Aufnahmen beenden oder den Wartungsmodus aktivieren.")
 		}
-		stt, mt, err = keys.adapters(opts.Mode, a.origin)
+		stt, mt, err = keys.adapters(opts.Mode, a.origin, opts.PauseMS)
 		if err != nil {
 			return "", err
 		}
@@ -111,6 +114,9 @@ func (a *app) modify(actor int64, token string, r *http.Request) (string, error)
 		target = 0
 		label = "Betrieb geändert"
 		_, err = tx.Exec("INSERT OR REPLACE INTO preferences VALUES(1,?,?,?,?,?)", opts.Mode, opts.Minutes, opts.Daily, opts.Paused, opts.Reversed)
+		if err == nil {
+			_, err = tx.Exec("INSERT OR REPLACE INTO speech_profile(id,ms) VALUES(1,?)", opts.PauseMS)
+		}
 	case "secret":
 		target = 0
 		label = map[string]string{"google": "Google-Zugang geändert", "deepgram": "Deepgram-Zugang geändert"}[provider]
@@ -268,7 +274,7 @@ func sessionByID(tx *sql.Tx, id string) (int64, string, error) {
 
 func (a *app) checkProvider(parent context.Context, action string) error {
 	a.mu.Lock()
-	keys, table := a.keys, a.mode == "table"
+	keys, table, pause := a.keys, a.mode == "table", a.pauseMS
 	a.mu.Unlock()
 	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
 	defer cancel()
@@ -284,7 +290,7 @@ func (a *app) checkProvider(parent context.Context, action string) error {
 	if !validDeepKey(keys.deep) {
 		return invalidInput
 	}
-	d := deepgram{key: keys.deep, multichannel: table}
+	d := deepgram{key: keys.deep, multichannel: table, pauseMS: pause}
 	dial := websocket.Dialer{HandshakeTimeout: 6 * time.Second}
 	ws, resp, err := dial.DialContext(ctx, d.endpoint(streamSpec{pairs[0], 16000}), http.Header{"Authorization": {"Token " + keys.deep}})
 	if resp != nil && resp.Body != nil {

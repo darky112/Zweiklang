@@ -29,6 +29,7 @@ type streamSpec struct {
 type event struct {
 	Start               int64 // audio offset in microseconds, scoped to this WebSocket
 	End                 int64
+	wordStart, wordEnd  int64
 	Track               int // 0 for mono, 1 to 4 for separated tracks
 	Text, Lang, Speaker string
 	Final, Ready        bool
@@ -41,7 +42,8 @@ type Translator interface {
 }
 type message struct {
 	Type                                     string
-	Seconds                                  int `json:",omitempty"`
+	Microphone                               string `json:",omitempty"`
+	Seconds                                  int    `json:",omitempty"`
 	ID                                       int64
 	Track                                    int
 	Failed                                   bool
@@ -51,6 +53,9 @@ type message struct {
 
 type segment struct {
 	event
+	origin    time.Time
+	mic       string
+	counted   bool
 	chosen    string
 	requested map[string]bool
 	results   map[string]string
@@ -154,7 +159,7 @@ func (c *conversation) choose(id int64, lang string) (message, error) {
 }
 func (s *segment) view(p pair) message {
 	text, done := s.results[s.chosen]
-	return message{Type: "segment", ID: s.Start, Track: s.Track, Text: s.Text, Lang: s.chosen, Target: p.other(s.chosen), Translation: text, Failed: done && text == "", Speaker: s.Speaker}
+	return message{Type: "segment", ID: s.Start, Track: s.Track, Text: s.Text, Lang: s.chosen, Target: p.other(s.chosen), Translation: text, Failed: done && text == "", Speaker: s.Speaker, Microphone: s.mic}
 }
 
 func (c *conversation) complete(r result) message {

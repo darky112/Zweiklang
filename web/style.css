@@ -148,3 +148,9 @@ body[data-reading="de"] article p[lang="ru"],body[data-reading="ru"] article p[l
 #timeLeft:empty {display:none}
 #mute[aria-pressed=true] {background:var(--mint);color:var(--teal)}
 .controls {flex-wrap:wrap}
+.voice {font-size:1em;border:0;background:var(--mint);color:var(--teal);min-height:44px;padding:8px 12px;overflow-wrap:anywhere;max-width:100%}
+#rename {width:min(92vw,410px);border:1px solid var(--line);border-radius:22px;padding:22px;color:var(--ink)}
+#rename::backdrop {background:#142f3866}
+#renameForm {display:grid;gap:14px}
+#renameForm input {width:100%;margin-top:5px}
+#renameForm label {min-width:0}

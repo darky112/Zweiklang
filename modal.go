@@ -102,22 +102,30 @@ func checkModal() error {
 	}
 	defer ws.Close()
 	fmt.Printf("Verbindungsaufbau inklusive Modellstart: %v\n", time.Since(start).Round(time.Millisecond))
+	p90, err := probeModal(ws)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Modelltest mit drei Stimmmerkmalen und Netzweg, p90: %v für 800 ms Audio\n", p90.Round(time.Millisecond))
+	if p90 >= 800*time.Millisecond {
+		return errors.New("Keine Echtzeitreserve. Modal ausgeschaltet lassen")
+	}
+	return nil
+}
+
+func probeModal(ws *websocket.Conn) (time.Duration, error) {
 	ack, err := modalExchange(ws, []byte("TEST"), 4, 10*time.Second)
 	if err != nil || string(ack) != "ZK05" {
-		return errSeparator
+		return 0, errSeparator
 	}
 	var times []time.Duration
 	for range 10 {
 		start := time.Now()
 		if _, err := modalExchange(ws, make([]byte, hop*1920), outputSize, 4*time.Second); err != nil {
-			return errSeparator
+			return 0, errSeparator
 		}
 		times = append(times, time.Since(start))
 	}
 	slices.Sort(times)
-	fmt.Printf("Modelltest mit drei Stimmmerkmalen und Netzweg, p90: %v für 800 ms Audio\n", times[8].Round(time.Millisecond))
-	if times[8] >= 800*time.Millisecond {
-		return errors.New("Keine Echtzeitreserve. Modal ausgeschaltet lassen")
-	}
-	return nil
+	return times[8], nil
 }

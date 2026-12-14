@@ -26,13 +26,14 @@ type options struct {
 	Mode             string
 	Minutes, Daily   int
 	Paused, Reversed bool
+	PauseMS          int
 }
 
 func (a *app) options() options {
-	return options{a.mode, int(a.duration / time.Minute), a.daily / 60, a.paused, a.reversed}
+	return options{a.mode, int(a.duration / time.Minute), a.daily / 60, a.paused, a.reversed, a.pauseMS}
 }
 
-func (k providerKeys) adapters(mode, origin string) (Transcriber, Translator, error) {
+func (k providerKeys) adapters(mode, origin string, pause int) (Transcriber, Translator, error) {
 	if mode == "demo" {
 		return demo{}, demo{}, nil
 	}
@@ -47,9 +48,9 @@ func (k providerKeys) adapters(mode, origin string) (Transcriber, Translator, er
 		return nil, nil, errors.New("Bitte zuerst Google-Projekt und Dienstkonto einrichten.")
 	}
 	if mode == "table" {
-		return tableTranscriber{next: deepgram{key: k.deep, multichannel: true}, dial: dialSeparator}, g, nil
+		return tableTranscriber{next: deepgram{pauseMS: pause, key: k.deep, multichannel: true}, dial: dialSeparator}, g, nil
 	}
-	return deepgram{key: k.deep}, g, nil
+	return deepgram{pauseMS: pause, key: k.deep}, g, nil
 }
 
 func validDeepKey(key string) bool {
@@ -66,6 +67,7 @@ func validDeepKey(key string) bool {
 
 func (a *app) applyOptions(o options, keys providerKeys, t Transcriber, m Translator) {
 	a.mode = o.Mode
+	a.pauseMS = o.PauseMS
 	a.duration = time.Duration(o.Minutes) * time.Minute
 	a.daily = o.Daily * 60
 	a.paused = o.Paused
@@ -76,6 +78,9 @@ func (a *app) applyOptions(o options, keys providerKeys, t Transcriber, m Transl
 
 func (a *app) loadSettings() error {
 	o := a.options()
+	if err := a.db.QueryRow("SELECT coalesce((SELECT ms FROM speech_profile WHERE id=1),0)").Scan(&o.PauseMS); err != nil {
+		return storageError
+	}
 	err := a.db.QueryRow("SELECT mode,minutes,daily,paused,reversed FROM preferences WHERE id=1").Scan(&o.Mode, &o.Minutes, &o.Daily, &o.Paused, &o.Reversed)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) || !o.valid() {
 		return errors.New("Betriebseinstellungen ungültig")
@@ -106,7 +111,7 @@ func (a *app) loadSettings() error {
 			}
 		}
 	}
-	stt, mt, err := keys.adapters(o.Mode, a.origin)
+	stt, mt, err := keys.adapters(o.Mode, a.origin, o.PauseMS)
 	if err != nil {
 		return err
 	}
@@ -115,7 +120,7 @@ func (a *app) loadSettings() error {
 }
 
 func (o options) valid() bool {
-	return (o.Mode == "demo" || o.Mode == "live" || o.Mode == "table") && o.Minutes >= 1 && o.Minutes <= 120 && o.Daily >= 1 && o.Daily <= 1440
+	return (o.PauseMS == 0 || o.PauseMS == 400 || o.PauseMS == 800 || o.PauseMS == 1200) && (o.Mode == "demo" || o.Mode == "live" || o.Mode == "table") && o.Minutes >= 1 && o.Minutes <= 120 && o.Daily >= 1 && o.Daily <= 1440
 }
 
 const (

@@ -119,7 +119,15 @@
   </div>
   <div id="partial" hidden></div>
   <div id="history" aria-live="polite" aria-relevant="additions text"></div>
-  <p id="soloTip" class="tip">{{if .Demo}}Die Stimmen sind simuliert. Ab dem zweiten Beispiel erscheinen drei Beiträge gleichzeitig.{{else if .Table}}Stimmtrennung im Test. A–D sind geschätzte Spuren. Bei Überschneidungen können Wörter und Zuordnungen falsch sein.{{else}}Einzelmodus ohne Stimmtrennung. Bitte nacheinander sprechen.{{end}} Der Verlauf bleibt nur auf dieser Seite.</p>
+  <dialog id="rename" aria-labelledby="renameTitle">
+   <form method="dialog" id="renameForm">
+    <h2 id="renameTitle">Stimme benennen</h2>
+    <label>Name für diese Stimme<input id="alias" maxlength="24" autocomplete="off" autofocus></label>
+    <small>Gilt nur für dieses Gespräch auf deinem Gerät. Leer speichern, um den Namen zu entfernen.</small>
+    <div class="controls"><button type="button" id="cancelRename">Abbrechen</button><button class="primary">Speichern</button></div>
+   </form>
+  </dialog>
+  <p id="soloTip" class="tip">Tippe auf eine Stimme, um ihr einen Namen zu geben. {{if .Demo}}Die Stimmen sind simuliert. Ab dem zweiten Beispiel erscheinen drei Beiträge gleichzeitig.{{else if .Table}}Stimmtrennung im Test. A–D sind geschätzte Spuren. Bei Überschneidungen können Wörter und Zuordnungen falsch sein.{{else}}Einzelmodus ohne Stimmtrennung. Bitte nacheinander sprechen.{{end}} Der Verlauf bleibt nur auf dieser Seite.</p>
  </section>
 </main>
 {{end}}

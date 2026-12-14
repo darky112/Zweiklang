@@ -124,7 +124,8 @@ function show(s, m) {
     list.insertBefore(card, after.length ? s.cards.get(Math.min(...after)) : null)
     s.cards.set(m.ID,card)
   }
-  const who = m.Speaker ? ' · ' + m.Speaker : ''
+  const who = (m.Microphone ? ' · Mikrofon ' + m.Microphone : '') +
+    (m.Speaker && (!m.Microphone || m.Track) ? ' · ' + (mode === 'demo' ? 'Demo ' : 'Stimme ') + m.Speaker : '')
   const label = m.Lang ? (names.get(m.Lang) || m.Lang) + ' → ' + (names.get(m.Target) || m.Target) : 'Sprache unklar'
   card.replaceChildren(element('small','direction',label + who),
     element('p','original',m.Text,m.Lang),

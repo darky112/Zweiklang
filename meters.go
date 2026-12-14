@@ -3,15 +3,29 @@ package main
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"time"
 	"unicode/utf8"
 )
 
 func usageDay() string { return time.Now().UTC().Format(time.DateOnly) }
 
-// Reserve before forwarding audio. Reset credits preserve actual totals.
+// This local quota covers web streams only. Modal workspace budgets also
+// cover cold starts, idle containers, CLI probes and other workspace usage.
+func gpuLimit() int {
+	minutes, err := strconv.Atoi(env("MODAL_MONTHLY_MINUTES", "1800"))
+	if err != nil || minutes < 0 || minutes > 44640 {
+		return 0
+	}
+	return minutes * 60
+}
+
 func (a *app) reserve(uid int64, limit, channels int) (int, bool) {
-	day := usageDay()
+	return a.reserveStream(uid, limit, channels, false, usageDay())
+}
+
+// Reserve before forwarding audio. Reset credits preserve actual totals.
+func (a *app) reserveStream(uid int64, limit, channels int, gpu bool, day string) (int, bool) {
 	tx, err := a.db.Begin()
 	if err != nil {
 		return 0, false
@@ -28,7 +42,21 @@ ON CONFLICT(uid,day) DO UPDATE SET seconds=seconds+5 RETURNING seconds`, uid, da
 	if err != nil || used-credit > limit {
 		return 0, false
 	}
-	return limit - used + credit + 5, tx.Commit() == nil
+	remaining := limit - used + credit + 5
+	if gpu {
+		var seconds int
+		err = tx.QueryRow(`INSERT INTO gpu_usage(month,seconds) VALUES(?,5)
+ ON CONFLICT(month) DO UPDATE SET seconds=seconds+5 RETURNING seconds`, day[:7]).Scan(&seconds)
+		if err != nil {
+			return 0, false
+		}
+		left := gpuLimit() - seconds
+		if left < 0 {
+			return -1, false
+		}
+		remaining = min(remaining, left+5)
+	}
+	return remaining, tx.Commit() == nil
 }
 
 type usageTranslator struct {

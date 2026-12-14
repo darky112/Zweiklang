@@ -32,7 +32,10 @@ type dailyView struct {
 }
 
 type adminView struct {
-	GPU bool
+	Reports              []performance
+	GPUSeconds, GPULimit int
+	GPUBusy              bool
+	GPU                  bool
 	options
 	Page, CSRF, Name, Origin, ModeLabel, Notice, Problem string
 	DeepSource, GoogleSource, Project                    string
@@ -124,6 +127,11 @@ func (a *app) overview(v *adminView, uid int64, token string) error {
 	}
 	v.options = a.options()
 	v.GPU = modalEnabled()
+	v.GPUBusy = a.gpuBusy
+	v.GPULimit = gpuLimit()
+	if err := a.db.QueryRow("SELECT coalesce((SELECT seconds FROM gpu_usage WHERE month=?),0)", usageDay()[:7]).Scan(&v.GPUSeconds); err != nil {
+		return err
+	}
 	v.ModeLabel = map[string]string{"live": "Live", "table": "Lokale Stimmtrennung", "demo": "Demo"}[a.mode]
 	u, _ := url.Parse(a.origin)
 	v.HTTPS = u.Scheme == "https"
@@ -205,6 +213,11 @@ func (a *app) overview(v *adminView, uid int64, token string) error {
 	}
 	if err = a.db.QueryRow("SELECT coalesce(sum(audio),0),coalesce(sum(chars),0) FROM meters WHERE day BETWEEN ? AND ?", first, today).Scan(&v.Audio, &v.Chars); err != nil {
 		return err
+	}
+	if v.Page == "usage" {
+		if err := v.loadPerformance(a.db); err != nil {
+			return err
+		}
 	}
 	peak := 1
 	for i := -6; i <= 0; i++ {

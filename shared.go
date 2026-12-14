@@ -244,7 +244,10 @@ func (r *sharedRoom) manage(c control) *invitation {
 				p.approved = true
 				p.code = ""
 				p.from = max(r.elapsed, r.lastID)
-				if r.mode == "demo" || r.gpu {
+				if r.gpu {
+					// Track IDs refer to the separator output, delayed by its lookahead.
+					p.from = max((r.elapsed+lookaheadUS)*8, r.lastID)
+				} else if r.mode == "demo" {
 					p.from = max(r.elapsed*8, r.lastID)
 				}
 				p.offer(message{Type: "ready", Seconds: r.seconds})

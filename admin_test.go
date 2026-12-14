@@ -190,10 +190,10 @@ func TestAdminVaultAndMode(t *testing.T) {
 	if err := a.loadSettings(); err != nil || !bytes.Equal(a.keys.google, blob) || a.keys.deep != key {
 		t.Fatal("reload", err)
 	}
-	if _, _, err := a.keys.adapters("table", "https://example.org"); err != nil {
+	if _, _, err := a.keys.adapters("table", "https://example.org", 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := a.keys.adapters("live", localOrigin); err == nil {
+	if _, _, err := a.keys.adapters("live", localOrigin, 0); err == nil {
 		t.Fatal("http live")
 	}
 	page := f.getPage("/admin?view=services").Body.String()
