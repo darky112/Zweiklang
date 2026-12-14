@@ -47,6 +47,8 @@ apt-get update && apt-get install -y python3-venv
 
 ### Erneut verbinden oder testen
 
+Die regionale Adresse vollständig übernehmen, z. B. `https://mein-workspace--zweiklang-t4-separate.eu-west.modal.run`. Den Teil `.eu-west` beibehalten. Die App ergänzt den Pfad `/separate` selbst.
+
 Wenn die Funktion schon bereitsteht, bei einer unterbrochenen Verbindung oder zum Wechseln der Proxy-Zugangsdaten ohne erneuten Modelldownload ausführen.
 
 ```bash

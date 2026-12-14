@@ -15,7 +15,7 @@ import (
 )
 
 // No request or database field may choose where the proxy token goes.
-var modalHostname = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]\.modal\.run$`)
+var modalHostname = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,61}[a-z0-9](\.eu-west)?\.modal\.run$`)
 
 type modalSettings struct{ host, key, secret string }
 

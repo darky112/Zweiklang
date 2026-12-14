@@ -22,15 +22,18 @@ func TestModalExplicitAdminOnly(t *testing.T) {
 	t.Setenv("MODAL_ENABLE", "1")
 	t.Setenv("MODAL_PROXY_KEY", "fake-id")
 	t.Setenv("MODAL_PROXY_SECRET", "fake-test-only")
-	for _, host := range []string{"evil.test", "wrong.modal.run/", "x.modal.run@other.test", "https://wrong.modal.run", "x.modal.run:444", "x.modal.run.evil.test"} {
+	for _, host := range []string{"evil.test", "wrong.modal.run/", "x.modal.run@other.test", "https://wrong.modal.run", "x.modal.run:444", "x.modal.run.evil.test",
+		"test.us-east.modal.run", "test.eu-west.modal.run.evil.test", "test.eu-west.modal.run/separate", "test.eu-west.modal.run:444"} {
 		t.Setenv("MODAL_HOST", host)
 		if modalEnabled() {
 			t.Fatal("untrusted host")
 		}
 	}
-	t.Setenv("MODAL_HOST", "testing--example.modal.run")
-	if !modalEnabled() {
-		t.Fatal("not configured")
+	for _, host := range []string{"testing--example.modal.run", "testing--zweiklang-t4-separate.eu-west.modal.run"} {
+		t.Setenv("MODAL_HOST", host)
+		if c, ok := modalConfig(); !ok || c.host != host || !modalEnabled() {
+			t.Fatalf("configuration failed for %s", host)
+		}
 	}
 	f := fixtureFor(t)
 	f.app.mode = "live"

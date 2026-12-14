@@ -20,7 +20,7 @@ class SetupTests(unittest.TestCase):
         (root / "update.lock").touch()
         self.old = "MODE=live\nOTHER=a=b\nMODAL_MONTHLY_MINUTES=90\nMODAL_ENABLE=0\nMODAL_HOST=old\n"
         setup.CONF.write_text(self.old)
-        self.proxy = dict(MODAL_HOST="test--separate.modal.run", MODAL_PROXY_KEY="key",
+        self.proxy = dict(MODAL_HOST="test--separate.eu-west.modal.run", MODAL_PROXY_KEY="key",
                           MODAL_PROXY_SECRET="test-only")
         self.restart = stack.enter_context(patch.object(setup, "restart"))
         self.run = stack.enter_context(patch.object(subprocess, "run"))
@@ -30,8 +30,11 @@ class SetupTests(unittest.TestCase):
             stack.enter_context(patch.object(setup, "locked", side_effect=lambda name: contextlib.nullcontext()))
 
     def test_validation(self):
-        self.assertEqual(setup.endpoint("https://test--separate.modal.run/"), self.proxy["MODAL_HOST"])
-        for bad in ["http://test.modal.run", "https://fake.org", "test.modal.run/?secret", "a@b.modal.run"]:
+        self.assertEqual(setup.endpoint("https://test--separate.modal.run/"), "test--separate.modal.run")
+        self.assertEqual(setup.endpoint("https://test--separate.eu-west.modal.run"), self.proxy["MODAL_HOST"])
+        for bad in ["http://test.modal.run", "https://fake.org", "test.modal.run/?secret", "a@b.modal.run",
+                    "test.eu-west.modal.run.evil.test", "test.us-east.modal.run",
+                    "test.eu-west.modal.run/separate", "test.eu-west.modal.run:444"]:
             with self.assertRaises(setup.SetupError):
                 setup.endpoint(bad)
 
@@ -44,6 +47,7 @@ class SetupTests(unittest.TestCase):
         self.assertIn("DynamicUser=yes", launch.args[0])
         self.assertEqual(probe.args[0], [setup.APP, "check-modal"])
         self.assertEqual(probe.kwargs["user"], "translater")
+        self.assertEqual(probe.kwargs["env"]["MODAL_HOST"], self.proxy["MODAL_HOST"])
         self.assertNotIn("test-only", str(probe.args))
         self.restart.assert_called_once_with("example.org")
         text = setup.CONF.read_text()

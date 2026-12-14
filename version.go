@@ -9,7 +9,7 @@ import (
 // Raise it with every release (major.minor.patch). It is compiled into the
 // binary, so it also works with `go run`, `git archive` builds on the VPS
 // and builds without a .git folder.
-const release = "0.5.3"
+const release = "0.5.4"
 
 // version optionally overrides release at build time:
 //

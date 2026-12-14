@@ -46,7 +46,7 @@ def deploy():
 
 
 def endpoint(value):
-    match = re.fullmatch(r"(?:https://)?([a-z0-9][a-z0-9-]{0,61}[a-z0-9]\.modal\.run)/?", value.strip())
+    match = re.fullmatch(r"(?:https://)?([a-z0-9][a-z0-9-]{0,61}[a-z0-9](?:\.eu-west)?\.modal\.run)/?", value.strip())
     if not match:
         raise SetupError("Bitte nur die eigene HTTPS-Adresse auf .modal.run ohne Pfad verwenden.")
     return match[1]
